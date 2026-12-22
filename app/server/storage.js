@@ -45,3 +45,17 @@ export function collection(dir) {
       }),
   };
 }
+
+const UNUSED_MS = 24 * 3_600_000;
+export const isId = (id) => typeof id === 'string' && ID.test(id);
+
+/** Löscht Medienordner, die seit einem Tag in keinem Quiz und keiner Runde mehr vorkommen. */
+export function removeUnused(root, folders) {
+  // Rohtext statt JSON: Auch eine beschädigte Datei schützt so noch ihre Medien.
+  const text = folders.flatMap((f) => fs.readdirSync(f).map((n) => fs.readFileSync(path.join(f, n), 'utf8'))).join('\n');
+  for (const id of fs.readdirSync(root)) {
+    if (!isId(id) || text.includes(id)) continue;
+    const dir = path.join(root, id);
+    if (Date.now() - fs.statSync(dir).mtimeMs > UNUSED_MS) fs.rmSync(dir, { recursive: true, force: true });
+  }
+}

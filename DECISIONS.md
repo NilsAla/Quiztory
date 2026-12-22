@@ -257,3 +257,16 @@ Namens-Pill direkt in der Antwort.
 ## D041 – Ankündigung vor jeder Frage
 Vor jeder Frage sehen alle, welche Art Frage als Nächstes kommt (z. B.
 Buzzer), damit sie sich bereit machen können.
+
+## D042 – Song-Fragen
+Eine Frage kann einen Song als MP3 haben. Beim Erstellen wird festgelegt,
+wie viele Sekunden pro Klick laufen. Der Quizmaster startet jeden
+Ausschnitt und wählt in der laufenden Runde, ob der Ton nur bei ihm oder
+auf allen Geräten läuft. Geantwortet wird per Buzzer und mündlich, mit
+Antwortzeit. Punkte gibt es erst nach der Bewertung. Bei einer falschen
+Antwort geht die Runde weiter, die Person ist für diese Frage raus.
+Minuspunkte sind pro Frage wählbar.
+
+## D043 – Inhalte bleiben auf dem Server
+Quizze, Bilder, Songs, Runden und Accounts liegen nur im Datenordner des
+Servers und nie im Git. `git pull` verändert sie nicht.

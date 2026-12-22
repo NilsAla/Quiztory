@@ -39,7 +39,7 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 
 - [x] Bilder mit Aufdecken von vier Seiten und Unschärfe (D037)
 - [x] Mündliche Antwort (D038)
-- [ ] [Vorschlag] Lieder und Geräusche
+- [x] Song-Fragen (D042)
 - [ ] [Vorschlag] Schätzfragen
 - [ ] [Vorschlag] Mehr als 4 Spieler testen
 

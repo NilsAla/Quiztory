@@ -4,6 +4,7 @@ import { all } from './inputs/all.js';
 import { buzzer } from './inputs/buzzer.js';
 import { turns } from './inputs/turns.js';
 import { reveal } from './reveal.js';
+import { song } from './song.js';
 
 const inputs = { all, buzzer, turns };
 const inputOf = (q) => inputs[q.settings.input];
@@ -13,6 +14,7 @@ function begin(game, content, ctx, index) {
   Object.assign(game, { index, attempts: [] });
   for (const key of ['answers', 'buzz', 'turn']) delete game[key];
   reveal.begin(game, q);
+  song.begin(game, q);
   inputOf(q).begin(game, q, ctx);
   game.phase = 'intro'; // Erst ankündigen, was für eine Frage kommt. Der Quizmaster gibt sie frei.
 }
@@ -29,10 +31,15 @@ function handle(game, content, ctx, actor, action) {
   if (actor.role === 'player') {
     if (game.phase === 'intro') throw new UserError('Die Frage kommt gleich.');
     if (game.phase !== 'question') throw new UserError('Die Frage ist schon vorbei.');
+    if (action.type === 'buzz' && game.song?.count === 0) throw new UserError('Warte, bis der Song läuft.');
     input.player(game, q, ctx, actor.playerId, action);
     return;
   }
 
+  if (action.type === 'speaker') {
+    game.everywhere = action.everywhere === true; // gilt für alle Songs der Runde
+    return;
+  }
   if (action.type === 'open') {
     if (game.phase !== 'intro' || action.index !== game.index) throw new UserError('Die Frage ist schon offen.');
     game.phase = 'question';
@@ -49,6 +56,9 @@ function handle(game, content, ctx, actor, action) {
     case 'judge':
       if (game.phase === 'reveal') throw new UserError('Die Frage ist schon aufgelöst.');
       input.judge(game, q, ctx, action);
+      return;
+    case 'play':
+      song.play(game, q, ctx);
       return;
     case 'skip':
       if (game.phase !== 'question' || !input.skip) throw new UserError('Das geht gerade nicht.');
@@ -83,13 +93,15 @@ export const quizMode = {
 
   /** Auch aufrufen, wenn der Quizmaster kommt oder geht. */
   sync(game, content, ctx) {
-    if (!game.over) reveal.sync(game, current(game, content), ctx);
+    if (game.over) return;
+    reveal.sync(game, current(game, content), ctx);
+    song.sync(game, ctx);
   },
 
   deadline(game, content) {
     if (game.over || game.phase !== 'question') return null;
     const q = current(game, content);
-    const times = [inputOf(q).deadline?.(game, q), reveal.deadline(game, q)].filter((t) => t != null);
+    const times = [inputOf(q).deadline?.(game, q), reveal.deadline(game, q), song.deadline(game)].filter((t) => t != null);
     return times.length ? Math.min(...times) : null;
   },
 
@@ -105,6 +117,7 @@ export const quizMode = {
   recover(game, content) {
     inputOf(current(game, content)).recover?.(game);
     reveal.recover(game);
+    song.recover(game);
   },
 
   /** Welches Bild darf der Betrachter gerade in welcher Stufe laden? */
@@ -115,6 +128,13 @@ export const quizMode = {
     const allowed = viewer.role === 'gm' ? reveal.last : reveal.stage(game, q);
     if (!q.content.image || !Number.isInteger(stage) || stage < 0 || stage > allowed) return null;
     return { image: q.content.image, effect: q.settings.effect.type, stage, stages: reveal.last + 1 };
+  },
+
+  /** Welchen Ausschnitt darf der Betrachter gerade laden? Nur den, der jetzt läuft. */
+  song(game, content, viewer, index, count) {
+    if (game.over || index !== game.index || !game.song || game.song.startsAt === null || count !== game.song.count) return null;
+    if (viewer.role !== 'gm' && !game.everywhere) return null;
+    return { id: current(game, content).content.audio.id, from: game.song.from, to: game.song.to };
   },
 
   /** Lösung und fremde verdeckte Antworten gehen erst nach der Auflösung an Spieler. */
@@ -130,6 +150,7 @@ export const quizMode = {
       phase: game.phase,
       question: { kind, ...(!secret && { text, options }), ...q.settings },
       hasImage: Boolean(q.content.image),
+      song: song.view(game, q, ctx),
       solution: showSolution ? (kind === 'options' ? q.content.correct : q.content.solution) : null,
       image: secret ? null : reveal.view(game, q),
       attempts: game.attempts,

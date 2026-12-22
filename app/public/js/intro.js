@@ -9,7 +9,8 @@ const EFFECTS = {
 };
 
 function hint(s) {
-  const { question: q, turn } = s.game;
+  const { question: q, turn, song } = s.game;
+  if (song) return 'Hör gut hin! Wer den Song erkennt, buzzert.';
   if (q.input === 'buzzer') return 'Finger bereit! Wer zuerst drückt, darf antworten.';
   if (q.input === 'all') return 'Gleichzeitig und jeder für sich.';
   if (turn?.playerId === s.me) return 'Du fängst an!';
@@ -17,17 +18,18 @@ function hint(s) {
 }
 
 export function intro(s) {
-  const { question: q, hasImage } = s.game;
+  const { question: q, hasImage, song } = s.game;
   const facts = [
+    song && `${plural(q.snippetSeconds, 'Sekunde', 'Sekunden')} Song am Stück`,
     ANSWERS[q.kind],
-    q.input === 'buzzer' && q.answerSeconds > 0 && `${q.answerSeconds} Sekunden Zeit`,
+    q.input === 'buzzer' && q.answerSeconds > 0 && `${q.answerSeconds} Sekunden zum Antworten`,
     hasImage && EFFECTS[q.effect?.type ?? 'none'],
     plural(q.points, 'Punkt', 'Punkte'),
     q.penalty && 'Falsch kostet Punkte',
   ];
   return h('div.intro', { role: 'status' },
     h('p.intro-lead', 'Gleich kommt'),
-    h('p.intro-title', TITLES[q.input]),
+    h('p.intro-title', song ? 'Song-Frage' : TITLES[q.input]),
     h('p.intro-hint', hint(s)),
     h('ul.facts', facts.filter(Boolean).map((f) => h('li', f))));
 }

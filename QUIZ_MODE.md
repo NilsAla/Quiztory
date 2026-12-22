@@ -9,7 +9,8 @@ Legende: [Bestätigt], [Vorschlag], [Annahme], [Offen]
 
 - [Bestätigt] Der Gamemaster ist reiner Moderator, kein Spieler.
 - [Bestätigt] v1.0 hat maximal 4 Spieler plus GM.
-- [Bestätigt] Text und seit v2 auch Bilder (D037). Audio ist noch offen.
+- [Bestätigt] Text und seit v2 auch Bilder (D037). Songs seit
+  dem 23.12.2026 (D042).
 
 ## 2. Frage (Inhalt)
 
@@ -19,6 +20,7 @@ Pro Frage wird beim Erstellen festgelegt:
 |---|---|
 | Fragetyp: feste Optionen, eintippen oder mündlich (D038) | Bestätigt |
 | Bild mit Effekt und Tempo (D037) | Bestätigt |
+| Song mit Sekunden pro Klick, nur mündlich mit Buzzer (D042) | Bestätigt |
 | Eingabeart: verdeckt für alle, Buzzer oder Reihum | Bestätigt |
 | Punkte der Frage (fest, durch GM nicht änderbar) | Bestätigt |
 | Standard-Eingabeart im Quiz, pro Frage änderbar | Annahme |

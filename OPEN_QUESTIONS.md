@@ -46,6 +46,11 @@ Bilder und mündliche Antworten (v2):
       ist der Timer nur eine Anzeige: Auch danach entscheidet der
       Quizmaster, niemand fliegt automatisch raus.
 - [ ] [Annahme] Die eigene Wahl ist bis zum Auflösen gelb.
+- [ ] [Annahme] Songs (D042): 1 bis 30 Sekunden pro Klick, voreingestellt 5;
+      höchstens 25 MB. Jeder Klick macht dort weiter, wo der Song aufgehört
+      hat, am Ende beginnt er von vorn. Buzzern hält ihn an. Vor dem ersten
+      Klick sind die Buzzer gesperrt. Der Ton läuft zuerst nur beim
+      Quizmaster.
 - [ ] [Annahme] Ankündigung (D041): Der Quizmaster gibt die Frage per Knopf
       frei, kein automatischer Countdown (passend zu D026). Spieler sehen
       Art, Antwortform, Zeit, Bildeffekt und Punkte, aber nicht die Frage.
@@ -95,7 +100,7 @@ Bilder und mündliche Antworten (v2):
 ## G. Inhalte und Medien (ab Kachelwand relevant)
 
 - [x] Bilder: Upload, siehe Abschnitt A
-- [ ] Audio: Formate, Größe, Ton nur beim Quizmaster oder bei allen?
+- [x] Audio: MP3, Ton wahlweise beim Quizmaster oder bei allen (D042)
 - [ ] Videos unterstützen?
 - [ ] Rechtliche Verantwortung für hochgeladene urheberrechtlich
       geschützte Inhalte (Betreiber haftet möglicherweise)?

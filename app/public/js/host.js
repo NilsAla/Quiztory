@@ -3,6 +3,7 @@ import { intro } from './intro.js';
 import { picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
+import { follow, soundReady, unlock } from './sound.js';
 
 const app = document.getElementById('app');
 const code = decodeURIComponent(location.pathname.split('/')[2]);
@@ -57,6 +58,28 @@ function lobby(s) {
       s.players.length ? `Mit ${plural(s.players.length, 'Spieler', 'Spielern')} starten` : 'Warte auf Spieler'));
 }
 
+const clock = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+
+/** Song starten und wählen, wo er zu hören ist. */
+function songPanel(s) {
+  const { song, phase, buzz, question: q } = s.game;
+  if (!song || !['intro', 'question'].includes(phase)) return null;
+  const speaker = (everywhere, label) => h('button', {
+    type: 'button', id: everywhere ? 'speaker-all' : 'speaker-me', 'aria-pressed': String(song.everywhere === everywhere),
+    onclick: () => { unlock(); room.send('speaker', { everywhere }); },
+  }, label);
+  const seconds = plural(q.snippetSeconds, 'Sekunde', 'Sekunden');
+  return h('div.song',
+    phase === 'question' && [
+      h('button.btn.primary.big', { id: 'play', disabled: song.playing || Boolean(buzz), onclick: () => { unlock(); room.send('play'); } },
+        song.playing ? 'Song läuft …' : song.count ? `Weitere ${seconds} spielen` : `${seconds} Song spielen`),
+      h('div.timer-slot', song.playing ? countdown(song) : h('p.muted', `Gespielt bis ${clock(song.position)} von ${clock(song.durationMs)}`)),
+    ],
+    h('div.speaker', h('span', { id: 'speaker-label' }, 'Ton'),
+      h('div.segmented', { role: 'group', 'aria-labelledby': 'speaker-label' }, speaker(false, 'Nur bei mir'), speaker(true, 'Auf allen Geräten'))),
+    song.playing && !soundReady() && h('button.btn', { id: 'sound', onclick: () => { unlock(); } }, 'Ton einschalten'));
+}
+
 /** Was gerade passiert und was der Quizmaster tun kann. */
 function control(s) {
   const g = s.game;
@@ -90,6 +113,7 @@ function control(s) {
     ];
   }
   if (q.input === 'buzzer') {
+    if (g.song?.count === 0) return [h('p.status', 'Buzzer sind gesperrt, bis der Song läuft'), close('Auflösen')];
     if (!g.buzz) return [h('p.status', g.attempts.length ? 'Buzzer ist wieder frei' : 'Buzzer ist frei'), close('Auflösen')];
     if (q.kind === 'spoken') return [h('p.status', pill(s, g.buzz.playerId), ' hat gebuzzert. Stimmt die Antwort?'), g.buzz.endsAt != null && countdown(g.buzz), judge(g.buzz.playerId)];
     if (g.buzz.answer === null) return [h('p.status', pill(s, g.buzz.playerId), ' hat gebuzzert'), countdown(g.buzz)];
@@ -114,7 +138,7 @@ function question(s) {
   const q = g.question;
   return h('section.card.stage',
     h('p.muted', `Frage ${g.index + 1} von ${g.total}`, g.phase !== 'intro' && ` · ${INPUT_NAMES[q.input]} · ${q.points} Punkte${q.penalty ? ', falsch kostet Punkte' : ''}`),
-    g.phase === 'intro' && [intro(s), h('div.control', control(s)), h('p.muted', 'Nur du siehst die Frage schon:')],
+    g.phase === 'intro' && [intro(s), songPanel(s), h('div.control', control(s)), h('p.muted', 'Nur du siehst die Frage schon:')],
     h('h1.question-text', q.text),
     picture(s.code, g, { gm: true }),
     g.phase !== 'intro' && g.image && g.image.effect !== 'none' && h('p.muted.reveal-state', revealState(g)),
@@ -124,6 +148,7 @@ function question(s) {
         h('span.option-text', o, i === g.solution && h('span.right-tag', 'Richtig')),
         picked(s, i))))
       : h('p.solution', 'Lösung: ', h('strong', g.solution)),
+    g.phase === 'question' && songPanel(s),
     notes(s, (a) => g.phase === 'judging' && judge(a.playerId, a.correct)),
     g.phase !== 'intro' && h('div.control', control(s)));
 }
@@ -159,5 +184,5 @@ busy(async () => {
   if (!user) { location.href = '/'; return; }
   const mine = (await api('GET', '/api/rounds')).some((r) => r.code === code);
   if (!mine) return message('Diese Runde gibt es nicht');
-  room = live({ code, gm: true, draw, gone: () => message('Diese Runde wurde gelöscht') });
+  room = live({ code, gm: true, draw, onState: (s) => follow(code, s, { gm: true, onChange: () => room.redraw() }), gone: () => message('Diese Runde wurde gelöscht') });
 })();

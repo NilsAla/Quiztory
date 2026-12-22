@@ -1,5 +1,5 @@
 import { api, busy, h, INPUT_NAMES, LETTERS, mount, toast } from './common.js';
-import { uploadImage } from './upload.js';
+import { uploadImage, uploadSong } from './upload.js';
 
 const app = document.getElementById('app');
 let id = location.pathname.split('/')[2];
@@ -13,7 +13,7 @@ let quiz = { title: '', mode: 'quiz', content: { defaultInput: 'all', questions:
 const newQuestion = (last) => ({
   id: uid(),
   content: { kind: last?.content.kind ?? 'options', text: '', options: ['', '', '', ''], correct: null, solution: '' },
-  settings: { effect: { type: 'top', seconds: 20 }, input: quiz.content.defaultInput, points: last?.settings.points ?? 100, penalty: false, editable: false },
+  settings: { effect: { type: 'top', seconds: 20 }, input: last?.content.kind === 'spoken' && quiz.content.defaultInput === 'all' ? 'buzzer' : quiz.content.defaultInput, points: last?.settings.points ?? 100, penalty: false, editable: false },
 });
 
 const HINTS = {
@@ -113,6 +113,46 @@ function pictureFields(q, k) {
         h('button.btn.small.danger', { type: 'button', onclick: change(() => { delete c.image; }, true) }, 'Bild entfernen'))));
 }
 
+function songFields(q, k) {
+  const { content: c, settings: s } = q;
+  const pick = h('input.visually-hidden', {
+    id: `${k}-song-file`, type: 'file', accept: '.mp3,audio/mpeg',
+    onchange: busy(async () => {
+      const file = pick.files[0];
+      if (!file) return;
+      const song = await uploadSong(file, (percent) => toast(`Song wird hochgeladen … ${percent} %`));
+      if (!c.audio) {
+        Object.assign(s, { input: 'buzzer', snippetSeconds: 5, answerSeconds: 10 });
+        c.kind = 'spoken';
+        c.text ||= 'Wie heißt dieser Song?';
+      }
+      c.audio = song;
+      dirty = true;
+      toast('Song ist da.');
+      draw();
+    }),
+  });
+  const chooser = h('label.btn.small.file', pick, c.audio ? 'Anderer Song' : 'Song hinzufügen');
+  if (!c.audio) return chooser;
+  const text = () => (s.snippetSeconds === 1 ? '1 Sekunde' : `${s.snippetSeconds} Sekunden`);
+  const label = h('output', { id: `${k}-snippet-text`, class: 'time-value' }, text());
+  const length = Math.round(c.audio.durationMs / 1000);
+  return h('div.song-edit',
+    h('p', h('strong', c.audio.name), ` (${Math.floor(length / 60)}:${String(length % 60).padStart(2, '0')})`),
+    h('audio', { src: `/api/songs/${c.audio.id}`, controls: true, preload: 'none' }),
+    h('div.answer-time',
+      h('div.time-head', h('label', { for: `${k}-snippet` }, 'So lange läuft der Song pro Klick'), label),
+      h('div.speed', h('span', '1 s'),
+        h('input', {
+          id: `${k}-snippet`, type: 'range', min: 1, max: 30, step: 1, value: s.snippetSeconds,
+          'aria-describedby': `${k}-snippet-text`,
+          oninput: change((t) => { s.snippetSeconds = t.valueAsNumber; label.textContent = text(); }),
+        }),
+        h('span', '30 s'))),
+    h('div.actions', chooser,
+      h('button.btn.small.danger', { type: 'button', onclick: change(() => { delete c.audio; }, true) }, 'Song entfernen')));
+}
+
 function answers(q, k) {
   const c = q.content;
   if (c.kind !== 'options') {
@@ -157,9 +197,9 @@ function questionCard(q, i) {
         }, 'Löschen'))),
     h('label', { for: `${k}-text` }, 'Frage'),
     h('textarea', { id: `${k}-text`, rows: 2, maxLength: 500, value: c.text, oninput: change((t) => { c.text = t.value; }) }),
-    pictureFields(q, k),
+    h('div.media', { class: c.image || c.audio ? 'filled' : '' }, pictureFields(q, k), songFields(q, k)),
     h('div.fields',
-      h('div', h('label', { for: `${k}-kind` }, 'Antwortform'),
+      !c.audio && h('div', h('label', { for: `${k}-kind` }, 'Antwortform'),
         h('select', { id: `${k}-kind`, onchange: change((t) => {
           c.kind = t.value;
           delete s.answerSeconds; // Eintippen braucht mehr Zeit als Antippen
@@ -168,11 +208,11 @@ function questionCard(q, i) {
           h('option', { value: 'options', selected: c.kind === 'options' }, 'Zur Auswahl'),
           h('option', { value: 'open', selected: c.kind === 'open' }, 'Eintippen'),
           h('option', { value: 'spoken', selected: c.kind === 'spoken' }, 'Mündlich'))),
-      h('div', h('label', { for: `${k}-input` }, 'Wer antwortet'),
+      !c.audio && h('div', h('label', { for: `${k}-input` }, 'Wer antwortet'),
         select({ id: `${k}-input`, onchange: change((t) => { s.input = t.value; }, true) }, s.input, c.kind === 'spoken' ? ['all'] : [])),
       h('div', h('label', { for: `${k}-points` }, 'Punkte'),
         h('input', { id: `${k}-points`, type: 'number', min: 1, max: 100000, step: 1, value: s.points, inputMode: 'numeric', oninput: change((t) => { s.points = t.valueAsNumber; }) }))),
-    h('p.hint', c.kind === 'spoken' ? SPOKEN[s.input] : HINTS[s.input]),
+    h('p.hint', c.audio ? 'Du spielst den Song Stück für Stück an. ' + SPOKEN.buzzer : c.kind === 'spoken' ? SPOKEN[s.input] : HINTS[s.input]),
     answerTime(q, k),
     answers(q, k),
     s.input === 'all'

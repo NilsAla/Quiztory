@@ -28,3 +28,17 @@ export async function uploadImage(file) {
   if (!blob) throw new Error('Das Bild ließ sich nicht verkleinern.');
   return api('POST', '/api/images', blob);
 }
+
+const MAX_SONG = 25 * 1024 * 1024; // wie songLimit in server/config.js
+
+/** Lädt eine MP3 in Teilen hoch, damit sie auch durch nginx mit Standardgrenze passt. */
+export async function uploadSong(file, onProgress) {
+  if (file.size > MAX_SONG) throw new Error('Der Song ist zu groß (höchstens 25 MB).');
+  const upload = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+  const parts = Math.max(1, Math.ceil(file.size / MAX_BYTES));
+  for (let i = 0; i < parts; i++) {
+    onProgress(Math.round((i / parts) * 100));
+    await api('POST', `/api/songs/${upload}/${i}`, file.slice(i * MAX_BYTES, (i + 1) * MAX_BYTES, 'application/octet-stream'));
+  }
+  return api('POST', `/api/songs/${upload}`, { name: file.name.replace(/\.mp3$/i, '') });
+}

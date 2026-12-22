@@ -93,6 +93,8 @@ Zustandsprojektion):
 - Spieler sehen z. B. nicht die richtige Antwort und nicht die
   verdeckten Antworten anderer.
 - Der GM sieht zusätzlich die richtige Antwort und die Antworten.
+- Bei Songs nur der Ausschnitt, der gerade läuft, ohne Titelangaben aus
+  der Datei. Umgesetzt in `app/server/mp3.js` und `songs.js`.
 - Bei Bildeffekten nur serverseitig berechnete Stufen, nie das Original
   vorab. Umgesetzt in `app/server/media.js` und
   `app/server/modes/quiz/reveal.js`.
@@ -137,4 +139,8 @@ Grenze: Es darf nur ein Prozess laufen, da der Zustand im Speicher liegt.
 Bilder liegen je in einem Ordner unter `data/images`; `sharp` verkleinert
 sie und berechnet die Stufen. SVG ist aus Sicherheitsgründen gesperrt.
 
-Offen: Audio, Migration bei Schema-Änderungen.
+Songs liegen unter `data/songs`. Sie kommen in Teilen unter 1 MB an, damit
+nginx sie mit Standardeinstellung durchlässt. Der Server gibt den
+Startzeitpunkt jedes Ausschnitts vor, die Geräte spielen ihn über Web Audio.
+
+Offen: Migration bei Schema-Änderungen.

@@ -24,10 +24,11 @@ Bilderrätsel, Audio-Quiz, Party-/Eliminierungsspiele.
 
 ## Ebene 2 – Inhalt
 
-Quiz v1.0: Fragetext und Antworten, seit v2 auch ein Bild (D037). Der
+Quiz v1.0: Fragetext und Antworten, seit v2 auch ein Bild (D037)
+oder ein Song (D042). Der
 Fragetyp (feste Optionen, eintippen oder mündlich) wird pro Frage festgelegt (D024).
 
-Später: Audio, Videos, Hinweise, Erklärungen, Kategorien.
+Später: Videos, Hinweise, Erklärungen, Kategorien.
 Inhalte werden manuell erstellt (D023).
 
 ## Ebene 2.1 – Inhalt bearbeiten und anpassen
@@ -35,7 +36,8 @@ Inhalte werden manuell erstellt (D023).
 Optionale Effekte:
 - Bild (umgesetzt, D037): unscharf, aufdecken von oben, unten, links oder
   rechts, Tempo einstellbar
-- Audio: Tonhöhe, Dauer, Abschnitte
+- Song (umgesetzt, D042): Ausschnitte mit einstellbarer Dauer. Tonhöhe
+  wäre später möglich.
 - Bilder decken sich zeitgesteuert auf. Weitere Automatisierung kommt
   später.
 

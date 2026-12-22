@@ -8,6 +8,7 @@ import sharp from 'sharp';
 import WebSocket from 'ws';
 import { config } from '../server/config.js';
 import { createApp } from '../server/app.js';
+import { cutMp3, parseMp3 } from '../server/mp3.js';
 import { leaderboard } from '../server/rounds.js';
 
 const secret = (n) => `test-${n}-passwort`;
@@ -302,4 +303,82 @@ test('Bilder: Unbenutzte werden erst nach einem Tag gelöscht', async (t) => {
   for (const id of [old, used]) fs.utimesSync(path.join(ctx.dataDir, 'images', id), past, past);
   await ctx.app.close(); await ctx.boot();
   assert.deepEqual(fs.readdirSync(path.join(ctx.dataDir, 'images')).sort(), [fresh, used].sort());
+});
+
+// Stille MP3-Rahmen: MPEG 1, 128 kbit/s, 44,1 kHz, je 417 Bytes und rund 26 ms.
+const frame = (n) => { const f = Buffer.alloc(417); f.set([0xff, 0xfb, 0x90, 0x00]); f.writeUInt32BE(n, 200); return f; };
+const FRAME_MS = (1152 / 44100) * 1000;
+const mp3 = (seconds) => Buffer.concat(Array.from({ length: Math.ceil((seconds * 1000) / FRAME_MS) }, (_, i) => frame(i)));
+const tag = (text) => { const b = Buffer.alloc(300); b.write('ID3\x03', 'latin1'); b.writeUInt8(2, 8); b.writeUInt8(34, 9); b.write(text, 30); return b; };
+
+test('MP3: Titel fällt weg, Länge und Ausschnitte stimmen, anderes wird abgelehnt', () => {
+  const info = frame(0); info.write('Xing', 36);
+  const song = parseMp3(Buffer.concat([tag('Geheimer Titel'), info, mp3(10), Buffer.from('TAGGeheimer Titel'.padEnd(128))]));
+  assert.ok(Math.abs(song.durationMs - 10_000) < 30);
+  assert.ok(!song.audio.includes('Geheim') && !song.audio.includes('Xing'));
+  const cut = cutMp3(song.audio, 4000, 6000);
+  assert.ok(Math.abs((cut.length / 417) * FRAME_MS - 2000) < 60);
+  assert.equal(cut.readUInt32BE(200), Math.floor(4000 / FRAME_MS));
+  assert.equal(cutMp3(song.audio, 0, 99_000).length, song.audio.length);
+  for (const bad of [Buffer.alloc(0), Buffer.alloc(50_000), Buffer.alloc(50_000, 0xff), Buffer.from('x'.repeat(9000)), tag('nur Titel')]) assert.equal(parseMp3(bad), null);
+});
+
+test('Songs: Hochladen in Teilen, nur für den Besitzer, Spieler hören nur den laufenden Ausschnitt', async (t) => {
+  const ctx = await setup(t);
+  const nils = browser(ctx); const eva = browser(ctx);
+  await nils.req('POST', '/api/login', { name: 'nils', password: secret('nils') });
+  await eva.req('POST', '/api/login', { name: 'eva', password: secret('eva') });
+  const bin = { 'content-type': 'application/octet-stream' };
+  const file = Buffer.concat([tag('Geheimer Titel'), mp3(20)]);
+  const half = file.length >> 1;
+  assert.equal((await browser(ctx).req('POST', '/api/songs/up/0', file, bin)).status, 401);
+  assert.equal((await nils.req('POST', '/api/songs/up/1', file, bin)).status, 400); // Anfang fehlt
+  await nils.req('POST', '/api/songs/up/0', file.subarray(0, half), bin);
+  await nils.req('POST', '/api/songs/up/1', file.subarray(half), bin);
+  assert.equal((await eva.req('POST', '/api/songs/up', { name: 'x' })).status, 400);
+  const { body: song } = await nils.req('POST', '/api/songs/up', { name: 'Mein Lied' });
+  assert.equal(song.name, 'Mein Lied'); assert.ok(Math.abs(song.durationMs - 20_000) < 30);
+  await nils.req('POST', '/api/songs/kaputt/0', Buffer.from('kein mp3'.repeat(500)), bin);
+  assert.match((await nils.req('POST', '/api/songs/kaputt', {})).body.error, /keine MP3/);
+
+  assert.equal((await eva.req('GET', `/api/songs/${song.id}`)).status, 404);
+  assert.equal((await nils.req('GET', `/api/songs/${song.id}`)).status, 200);
+  const range = await nils.req('GET', `/api/songs/${song.id}`, undefined, { range: 'bytes=0-1' });
+  assert.deepEqual([range.status, range.buffer.length], [206, 2]);
+
+  const content = { questions: [{ content: { kind: 'spoken', text: 'Song?', solution: 'X', audio: { id: song.id } }, settings: { input: 'buzzer', points: 100, snippetSeconds: 1, answerSeconds: 5 } }] };
+  assert.match((await eva.req('POST', '/api/quizzes', { title: 'Klau', content })).body.error, /Song/);
+  const quiz = (await nils.req('POST', '/api/quizzes', { title: 'Songs', content })).body;
+  const { code } = (await nils.req('POST', '/api/rounds', { quizId: quiz.id })).body;
+  const host = await nils.socket(code, true);
+  const anna = await joinAs(ctx, code, 'Anna');
+  const url = `/api/play/${code}/song/0/1`;
+  host.send('start'); host.send('open', { index: 0 });
+  await anna.ws.until((s) => s.state?.game?.phase === 'question');
+  assert.equal((await nils.req('GET', `${url}?gm`)).status, 404); // läuft noch nicht
+  host.send('play');
+  await anna.ws.until((s) => s.state.game.song.playing);
+  assert.equal((await nils.req('GET', `${url}?gm`)).status, 200);
+  assert.equal((await anna.b.req('GET', url)).status, 404);
+  assert.equal((await anna.b.req('GET', `${url}?gm`)).status, 404);
+  host.send('speaker', { everywhere: true });
+  await anna.ws.until((s) => s.state.game.song.everywhere);
+  const cut = await anna.b.req('GET', url);
+  assert.equal(cut.status, 200);
+  assert.ok(Math.abs((cut.buffer.length / 417) * FRAME_MS - 1000) < 60);
+  assert.equal((await browser(ctx).req('GET', url)).status, 404);
+  await anna.ws.until((s) => !s.state.game.song.playing); // endet von selbst
+  assert.equal(anna.ws.state.game.song.position, 1000);
+  assert.equal((await anna.b.req('GET', url)).status, 404);
+  assert.ok(!anna.ws.raw.includes(song.id) && !anna.ws.raw.includes('Mein Lied'));
+
+  // Benutzte Songs überleben das Aufräumen.
+  const past = new Date(Date.now() - 48 * 3_600_000);
+  const dir = path.join(ctx.dataDir, 'songs');
+  fs.utimesSync(path.join(dir, song.id), past, past);
+  await nils.req('POST', '/api/songs/alt/0', mp3(2), bin);
+  const old = (await nils.req('POST', '/api/songs/alt', {})).body.id;
+  fs.utimesSync(path.join(dir, old), past, past);
+  await ctx.app.close(); await ctx.boot();
+  assert.deepEqual(fs.readdirSync(dir), [song.id]);
 });

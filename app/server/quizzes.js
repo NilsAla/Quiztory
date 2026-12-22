@@ -4,7 +4,7 @@ import { modes } from './modes/index.js';
 
 export const SCHEMA = 1;
 
-export function quizService(store, media) {
+export function quizService(store, { media, songs }) {
   const own = (id, owner) => {
     const quiz = store.get(id);
     if (!quiz || quiz.owner !== owner) throw new UserError('Dieses Quiz gibt es nicht.', 404);
@@ -12,16 +12,16 @@ export function quizService(store, media) {
   };
 
   const clean = (raw, owner) => {
-    const findImage = (id) => {
-      const image = media.info(id);
-      return image?.owner === owner ? image : null;
+    const find = (from) => (id) => {
+      const found = from.info(id);
+      return found?.owner === owner ? found : null;
     };
     const title = typeof raw?.title === 'string' ? raw.title.trim() : '';
     if (!title) throw new UserError('Gib dem Quiz einen Namen.');
     if (title.length > 80) throw new UserError('Der Name ist zu lang (höchstens 80 Zeichen).');
     const mode = raw.mode ?? 'quiz';
     if (!Object.hasOwn(modes, mode)) throw new UserError('Diesen Spielmodus gibt es nicht.');
-    return { title, mode, content: modes[mode].validate(raw.content, { findImage }) };
+    return { title, mode, content: modes[mode].validate(raw.content, { findImage: find(media), findSong: find(songs) }) };
   };
 
   return {

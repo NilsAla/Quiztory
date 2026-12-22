@@ -19,8 +19,12 @@ export const config = {
   pingMs: 10_000,
   bodyLimit: 512 * 1024,
   imageLimit: 12 * 1024 * 1024,
+  songLimit: 25 * 1024 * 1024,
+  partLimit: 1024 * 1024, // Songs kommen in Teilen an
 
   reveal: { stages: 24 }, // Schritte beim Aufdecken eines Bildes
+
+  song: { leadMs: 800 }, // Zeit zum Laden, bevor ein Ausschnitt losgeht
 
   buzzer: {
     // Antwortzeit, wenn die Frage nichts anderes festlegt. 0: kein Limit

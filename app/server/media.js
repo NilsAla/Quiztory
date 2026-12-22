@@ -5,11 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import { UserError } from './errors.js';
-import { readJson, writeJson } from './storage.js';
+import { isId, readJson, removeUnused, writeJson } from './storage.js';
 
-const ID = /^[0-9a-f-]{36}$/;
 const MAX_SIDE = 1000;
-const UNUSED_MS = 24 * 3_600_000;
 
 /** Nur echte Pixelbilder. SVG bleibt draußen, weil es Code und Verweise enthalten kann. */
 function isImage(b) {
@@ -24,7 +22,7 @@ export function mediaStore(dataDir) {
   const dir = (id) => path.join(root, id);
   const running = new Map(); // Datei -> laufende Berechnung
 
-  const info = (id) => (typeof id === 'string' && ID.test(id) ? readJson(path.join(dir(id), 'info.json'), null) : null);
+  const info = (id) => (isId(id) ? readJson(path.join(dir(id), 'info.json'), null) : null);
 
   async function render(image, effect, stage, stages) {
     const full = path.join(dir(image.id), 'full.webp');
@@ -69,15 +67,7 @@ export function mediaStore(dataDir) {
     info,
     render,
 
-    /** Löscht Bilder, die seit einem Tag in keinem Quiz und keiner Runde mehr vorkommen. */
-    cleanup(folders) {
-      // Rohtext statt JSON: Auch eine beschädigte Datei schützt so noch ihre Bilder.
-      const text = folders.flatMap((f) => fs.readdirSync(f).map((n) => fs.readFileSync(path.join(f, n), 'utf8'))).join('\n');
-      for (const id of fs.readdirSync(root)) {
-        if (!ID.test(id) || text.includes(id)) continue;
-        if (Date.now() - fs.statSync(dir(id)).mtimeMs > UNUSED_MS) fs.rmSync(dir(id), { recursive: true, force: true });
-      }
-    },
+    cleanup: (folders) => removeUnused(root, folders),
   };
 }
 

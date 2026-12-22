@@ -3,6 +3,7 @@ import { intro } from './intro.js';
 import { picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
+import { follow, soundReady, unlock } from './sound.js';
 
 const app = document.getElementById('app');
 const code = decodeURIComponent(location.pathname.split('/')[2]);
@@ -54,6 +55,8 @@ function statusLine(s) {
     if (g.buzz && q.kind === 'spoken') return h('p.status', { class: g.buzz.playerId === s.me ? 'good' : '' }, g.buzz.playerId === s.me ? 'Du bist dran! Sag deine Antwort.' : `${nameOf(s, g.buzz.playerId)} antwortet`);
     if (g.buzz) return h('p.status', { class: g.buzz.playerId === s.me ? 'good' : '' }, g.buzz.playerId === s.me ? 'Du bist dran, schnell!' : `${nameOf(s, g.buzz.playerId)} hat gebuzzert`);
     if (mine) return h('p.status', 'Du hattest deinen Versuch');
+    if (g.song?.count === 0) return h('p.status', 'Gleich geht der Song los');
+    if (g.song?.playing) return h('p.status', 'Hör gut hin!');
     return h('p.status', g.attempts.length ? 'Der Buzzer ist wieder frei!' : 'Wer weiß es?');
   }
   if (g.turn?.answer != null) return h('p.status', `${nameOf(s, g.turn.playerId)}: ${show(q, g.turn.answer)}. Der Quizmaster entscheidet.`);
@@ -97,7 +100,7 @@ function answerArea(s) {
 function buzzerButton(s) {
   const g = s.game;
   if (g.question.input !== 'buzzer' || !['intro', 'question'].includes(g.phase) || canAnswer(s)) return null;
-  const locked = g.phase === 'intro' || Boolean(g.buzz) || s.paused || g.attempts.some((a) => a.playerId === s.me);
+  const locked = g.phase === 'intro' || g.song?.count === 0 || Boolean(g.buzz) || s.paused || g.attempts.some((a) => a.playerId === s.me);
   const press = () => { room.send('buzz'); room.release(); };
   // pointerdown statt click: zählt beim Berühren, nicht erst beim Loslassen.
   return h('button.buzzer', {
@@ -105,6 +108,22 @@ function buzzerButton(s) {
     onpointerdown: (e) => { e.preventDefault(); if (!locked) press(); },
     onkeydown: (e) => { if (!locked && !e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); press(); } },
   }, h('span', 'BUZZ'));
+}
+
+/** Läuft der Song auf allen Geräten, muss jeder den Ton einmal per Tippen erlauben. */
+function soundButton(s) {
+  const g = s.game;
+  if (!g.song?.everywhere || soundReady() || !['intro', 'question'].includes(g.phase)) return null;
+  return h('button.btn.primary.big', { id: 'sound', onclick: () => { unlock(); } }, 'Ton einschalten');
+}
+
+/** Balken unter der Statuszeile: erst der Song, nach dem Buzzern die Antwortzeit. */
+function timer(s) {
+  const { question: q, buzz, song, phase } = s.game;
+  // Der Platz ist immer reserviert, sonst verrutschen die Antworten beim Buzzern.
+  if (q.input !== 'buzzer' || (q.kind === 'spoken' && !q.answerSeconds && !song)) return null;
+  return h('div.timer-slot',
+    buzz?.endsAt != null ? countdown(buzz) : phase === 'question' && song?.playing && countdown(song));
 }
 
 function draw(s) {
@@ -127,12 +146,12 @@ function draw(s) {
     h('header.top.playing', h('span.title', `Frage ${g.index + 1} von ${g.total}`)),
     scoreOverlay(s),
     s.paused && h('p.paused', { role: 'status' }, 'Pause: Der Quizmaster ist gerade weg'),
-    g.phase === 'intro' ? h('section.play-area', intro(s), buzzerButton(s)) : h('section.play-area', { class: g.question.options?.length > 4 || (g.image && g.question.options) ? 'compact' : '' },
+    g.phase === 'intro' ? h('section.play-area', intro(s), soundButton(s), buzzerButton(s)) : h('section.play-area', { class: g.question.options?.length > 4 || (g.image && g.question.options) ? 'compact' : '' },
       h('h1.question-text', g.question.text),
       picture(s.code, g),
       h('div.live-line', { 'aria-live': 'polite' }, statusLine(s)),
-      // Der Platz ist immer reserviert, sonst verrutschen die Antworten beim Buzzern.
-      g.question.input === 'buzzer' && (g.question.kind !== 'spoken' || g.question.answerSeconds > 0) && h('div.timer-slot', g.buzz?.endsAt != null && countdown(g.buzz)),
+      timer(s),
+      soundButton(s),
       answerArea(s),
       buzzerButton(s),
       // Eigene getippte Antwort steht vor dem Auflösen schon im Feld bzw. darüber.
@@ -156,7 +175,7 @@ function message(title) {
 }
 
 function start() {
-  room = live({ code, draw, gone: (reason) => message(reason === 'deleted' ? 'Diese Runde wurde beendet' : 'Du bist nicht mehr in dieser Runde') });
+  room = live({ code, draw, onState: (s) => follow(code, s, { onChange: () => room.redraw() }), gone: (reason) => message(reason === 'deleted' ? 'Diese Runde wurde beendet' : 'Du bist nicht mehr in dieser Runde') });
 }
 
 try {

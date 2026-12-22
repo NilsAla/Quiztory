@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { config } from '../../config.js';
 import { UserError } from '../../errors.js';
 
-export const LIMITS = { questions: 200, text: 500, answer: 200, minOptions: 2, maxOptions: 6, points: 100_000, minSeconds: 5, maxSeconds: 60, minAnswer: 2, maxAnswer: 60 };
+export const LIMITS = { questions: 200, text: 500, answer: 200, minOptions: 2, maxOptions: 6, points: 100_000, minSeconds: 5, maxSeconds: 60, minAnswer: 2, maxAnswer: 60, minSnippet: 1, maxSnippet: 30 };
 // spoken: Antwort wird gesagt, der Quizmaster entscheidet.
 const KINDS = ['options', 'open', 'spoken'];
 const EFFECTS = ['none', 'top', 'bottom', 'left', 'right', 'blur'];
@@ -20,7 +20,7 @@ function oneOf(value, allowed, label) {
   return value;
 }
 
-function question(raw, i, findImage) {
+function question(raw, i, { findImage, findSong }) {
   const q = raw && typeof raw === 'object' ? raw : {};
   const c = q.content || {};
   const s = q.settings || {};
@@ -65,6 +65,17 @@ function question(raw, i, findImage) {
   if (kind === 'spoken' && input === 'all') {
     throw new UserError(`${label}Mündlich geht nur mit Buzzer oder Reihum.`);
   }
+  let snippetSeconds;
+  if (c.audio) {
+    const song = findSong(c.audio.id);
+    if (!song) throw new UserError(`${label}Den Song gibt es nicht mehr. Lade ihn neu hoch.`);
+    if (kind !== 'spoken' || input !== 'buzzer') throw new UserError(`${label}Songs gehen nur mit Buzzer und mündlicher Antwort.`);
+    content.audio = { id: song.id, name: song.name, durationMs: song.durationMs };
+    snippetSeconds = s.snippetSeconds;
+    if (!Number.isInteger(snippetSeconds) || snippetSeconds < LIMITS.minSnippet || snippetSeconds > LIMITS.maxSnippet) {
+      throw new UserError(`${label}Pro Klick sind ${LIMITS.minSnippet} bis ${LIMITS.maxSnippet} Sekunden Song möglich.`);
+    }
+  }
   let answerSeconds;
   if (input === 'buzzer') {
     answerSeconds = s.answerSeconds ?? config.buzzer.seconds[kind];
@@ -83,16 +94,17 @@ function question(raw, i, findImage) {
       editable: input === 'all' && s.editable === true,
       ...(effect && { effect }),
       ...(answerSeconds !== undefined && { answerSeconds }),
+      ...(snippetSeconds !== undefined && { snippetSeconds }),
     },
   };
 }
 
-export function validate(raw, { findImage = () => null } = {}) {
+export function validate(raw, { findImage = () => null, findSong = () => null } = {}) {
   const questions = Array.isArray(raw?.questions) ? raw.questions : [];
   if (!questions.length) throw new UserError('Das Quiz braucht mindestens eine Frage.');
   if (questions.length > LIMITS.questions) throw new UserError(`Höchstens ${LIMITS.questions} Fragen sind möglich.`);
   return {
     defaultInput: INPUTS.includes(raw.defaultInput) ? raw.defaultInput : 'all',
-    questions: questions.map((q, i) => question(q, i, findImage)),
+    questions: questions.map((q, i) => question(q, i, { findImage, findSong })),
   };
 }

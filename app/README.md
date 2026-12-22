@@ -82,7 +82,8 @@ Update (laufende Runden gehen danach weiter):
 Mit nginx statt Caddy müssen `Host`, `X-Forwarded-For`,
 `X-Forwarded-Proto` und die WebSocket-Header (`Upgrade`, `Connection`)
 weitergereicht werden. Bilder verkleinert der Browser vor dem Hochladen auf
-unter 1 MB, die Standardgrenze von nginx reicht also.
+unter 1 MB, Songs kommen in Teilen unter 1 MB an. Die Standardgrenze von
+nginx reicht also.
 
 ## Einstellungen (Umgebungsvariablen)
 
@@ -92,14 +93,14 @@ unter 1 MB, die Standardgrenze von nginx reicht also.
 | `PORT` | `3000` | Port |
 | `PUBLIC_URL` | aus der Anfrage | Adresse für Link und QR-Code |
 | `TRUST_PROXY` | aus | `1`, wenn ein eigener Proxy davor steht |
-| `DATA_DIR` | `app/data` | Ablage für Accounts, Quizze und Runden |
+| `DATA_DIR` | `app/data` | Ablage für Accounts, Quizze, Runden, Bilder und Songs |
 
 Spielwerte wie Spielerzahl und Buzzer-Zeit stehen in `server/config.js`.
 
 ## Daten
 
 Im Datenordner liegen `users.json` (Passwörter nur als Hash), `secret`,
-`quizzes/`, `rounds/` und `images/`. Für ein Backup reicht eine Kopie des Ordners. Er
+`quizzes/`, `rounds/`, `images/` und `songs/`. Für ein Backup reicht eine Kopie des Ordners. Er
 gehört nicht ins Git-Repo. Es darf nur ein Serverprozess gleichzeitig laufen.
 
 ## Aufbau

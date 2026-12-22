@@ -1,7 +1,7 @@
 // Live-Verbindung zur Runde: verbindet neu und zeichnet bei jedem neuen Zustand.
 import { api, h, toast } from './common.js';
 
-export function live({ code, gm = false, draw, gone }) {
+export function live({ code, gm = false, draw, gone, onState }) {
   let ws;
   let state = null;
   let stopped = false;
@@ -50,6 +50,13 @@ export function live({ code, gm = false, draw, gone }) {
       // Die Restzeit kommt vom Server, damit falsch gestellte Uhren egal sind.
       const buzz = state.game?.buzz;
       if (buzz?.remainingMs != null) buzz.endsAt = performance.now() + buzz.remainingMs;
+      const song = state.game?.song;
+      if (song?.playing) {
+        song.startsAt = performance.now() + song.startsInMs;
+        song.endsAt = song.startsAt + song.lengthMs;
+        song.totalMs = song.lengthMs;
+      }
+      onState?.(state); // sofort, auch wenn das Zeichnen noch wartet
       if (held) waiting = true;
       else redraw();
     };
@@ -83,13 +90,13 @@ export function live({ code, gm = false, draw, gone }) {
   };
 }
 
-/** Balken mit Restzeit nach dem Buzzern. */
+/** Balken mit Restzeit, nach dem Buzzern oder für einen Song-Ausschnitt. */
 export function countdown(buzz) {
   const bar = h('div.bar');
   const label = h('span.seconds');
   const el = h('div.countdown', { role: 'timer' }, h('div.track', bar), label);
   const tick = () => {
-    const left = Math.max(0, buzz.endsAt - performance.now());
+    const left = Math.min(buzz.totalMs, Math.max(0, buzz.endsAt - performance.now()));
     bar.style.transform = `scaleX(${left / buzz.totalMs})`;
     label.textContent = `${(left / 1000).toFixed(1).replace('.', ',')} s`;
     if (left > 0 && (el.isConnected || !el.dataset.started)) {

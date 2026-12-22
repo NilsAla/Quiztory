@@ -175,6 +175,10 @@ export function roundService({ store, quizzes, config }) {
       return round.status === 'running' ? modes[round.mode].image(round.game, round.content, viewer, index, stage) : null;
     },
 
+    song(round, viewer, index, count) {
+      return round.status === 'running' ? modes[round.mode].song?.(round.game, round.content, viewer, index, count) ?? null : null;
+    },
+
     /** Beitreten oder mit demselben Namen zurückkehren. Gibt das neue Token zurück. */
     join(round, rawName) {
       const name = String(rawName ?? '').replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim();

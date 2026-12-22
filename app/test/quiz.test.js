@@ -280,3 +280,80 @@ test('Ankündigung: kommt vor jeder Frage, bei Reihum steht schon fest, wer anf�
   quizMode.act(g, c, x, gm, { type: 'next', index: 0 });
   assert.equal(g.phase, 'intro'); assert.equal(g.turn.playerId, 'b');
 });
+
+const SONG = { id: '22222222-2222-4222-8222-222222222222', name: 'Geheimer Titel', durationMs: 12_000 };
+const songQuiz = (extra = {}, kind = 'spoken') => mode.validate({ questions: [{
+  content: { kind, text: 'Welcher Song?', solution: 'Lösungslied', options: ['a', 'b'], correct: 0, audio: { id: SONG.id } },
+  settings: { input: 'buzzer', points: 100, snippetSeconds: 5, answerSeconds: 10, ...extra },
+}] }, { findSong: (id) => (id === SONG.id ? SONG : null) });
+const LEAD = 800;
+
+test('Song: spielt pro Klick ein Stück, hält beim Buzzern an und macht dort weiter', () => {
+  const c = songQuiz(); const g = mode.start(c, at(0));
+  assert.throws(() => act(g, c, at(0), P('a'), 'buzz'), /bis der Song läuft/);
+  assert.throws(() => act(g, c, at(0), P('a'), 'play'));
+  act(g, c, at(0), gm, 'play');
+  assert.equal(mode.deadline(g, c), LEAD + 5000);
+  assert.throws(() => act(g, c, at(100), gm, 'play'), /läuft schon/);
+  mode.expire(g, c, at(LEAD + 5000));
+  assert.equal(g.song.startsAt, null); assert.equal(g.song.position, 5000);
+
+  act(g, c, at(10_000), gm, 'play');
+  act(g, c, at(10_000 + LEAD + 2000), P('a'), 'buzz');
+  assert.equal(g.song.startsAt, null); assert.equal(g.song.position, 7000);
+  assert.throws(() => act(g, c, at(13_000), gm, 'play'), /antwortet/);
+  act(g, c, at(14_000), gm, 'judge', { correct: false });
+  assert.equal(g.phase, 'question'); assert.equal(g.scores.a, 0);
+  assert.throws(() => act(g, c, at(14_000), P('a'), 'buzz'), /schon deinen Versuch/);
+
+  act(g, c, at(15_000), gm, 'play');
+  assert.deepEqual([g.song.from, g.song.to], [7000, 12_000]); // Ende des Songs
+  mode.expire(g, c, at(15_000 + LEAD + 5000));
+  act(g, c, at(30_000), gm, 'play');
+  assert.equal(g.song.from, 0); // wieder von vorn
+  act(g, c, at(31_000), P('b'), 'buzz');
+  assert.equal(g.scores.b, 0); // Punkte erst nach der Bewertung
+  act(g, c, at(32_000), gm, 'judge', { correct: true });
+  assert.equal(g.scores.b, 100); assert.equal(g.phase, 'reveal');
+});
+
+test('Song: Minuspunkte nur, wenn eingestellt', () => {
+  const c = songQuiz({ penalty: true }); const g = mode.start(c, at(0));
+  act(g, c, at(0), gm, 'play'); act(g, c, at(1000), P('a'), 'buzz');
+  act(g, c, at(2000), gm, 'judge', { correct: false });
+  assert.equal(g.scores.a, -100);
+});
+
+test('Song: Ausschnitt gibt es nur, während er läuft, und für Spieler nur bei "allen Geräten"', () => {
+  const c = songQuiz(); const g = mode.start(c, at(0));
+  assert.equal(mode.song(g, c, gm, 0, 0), null);
+  act(g, c, at(0), gm, 'play');
+  assert.deepEqual(mode.song(g, c, gm, 0, 1), { id: SONG.id, from: 0, to: 5000 });
+  assert.equal(mode.song(g, c, P('a'), 0, 1), null);
+  act(g, c, at(1), gm, 'speaker', { everywhere: true });
+  assert.equal(mode.song(g, c, P('a'), 0, 1).to, 5000);
+  assert.equal(mode.song(g, c, P('a'), 0, 2), null);
+  assert.throws(() => act(g, c, at(1), P('a'), 'speaker', { everywhere: false }));
+  const seen = JSON.stringify(mode.view(g, c, at(1), P('a')));
+  for (const secret of [SONG.id, SONG.name, 'Lösungslied']) assert.ok(!seen.includes(secret));
+  act(g, c, at(2000), P('a'), 'buzz');
+  assert.equal(mode.song(g, c, P('b'), 0, 1), null);
+});
+
+test('Song: ohne Quizmaster und nach Neustart ist Ruhe, Auflösen stoppt', () => {
+  const c = songQuiz(); const g = mode.start(c, at(0));
+  act(g, c, at(0), gm, 'play');
+  mode.sync(g, c, at(LEAD + 1000, false));
+  assert.equal(g.song.startsAt, null); assert.equal(g.song.position, 1000);
+  act(g, c, at(5000), gm, 'play'); mode.recover(g, c);
+  assert.equal(g.song.startsAt, null); assert.equal(g.song.position, 1000);
+  act(g, c, at(9000), gm, 'play'); act(g, c, at(9500), gm, 'close');
+  assert.equal(mode.deadline(g, c), null); assert.equal(g.phase, 'reveal');
+});
+
+test('Song: Prüfung', () => {
+  assert.throws(() => songQuiz({ input: 'turns' }), /nur mit Buzzer/);
+  assert.throws(() => songQuiz({}, 'options'), /nur mit Buzzer/);
+  for (const bad of [0, 31, 1.5, undefined]) assert.throws(() => songQuiz({ snippetSeconds: bad }), /Pro Klick/);
+  assert.throws(() => mode.validate({ questions: [{ content: { kind: 'spoken', text: 'x', solution: 'y', audio: { id: 'weg' } }, settings: { input: 'buzzer', points: 1 } }] }), /Song gibt es nicht/);
+});

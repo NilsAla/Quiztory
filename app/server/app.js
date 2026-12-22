@@ -9,6 +9,7 @@ import { limiter } from './limiter.js';
 import { mediaStore } from './media.js';
 import { quizService } from './quizzes.js';
 import { roundService } from './rounds.js';
+import { songStore } from './songs.js';
 import { collection } from './storage.js';
 import { userStore } from './users.js';
 
@@ -30,11 +31,14 @@ const HEADERS = {
 export function createApp(config) {
   const users = userStore(config.dataDir);
   const media = mediaStore(config.dataDir);
+  const songs = songStore(config.dataDir, { maxBytes: config.songLimit });
   const folders = ['quizzes', 'rounds'].map((f) => path.join(config.dataDir, f));
-  const quizzes = quizService(collection(folders[0]), media);
+  const quizzes = quizService(collection(folders[0]), { media, songs });
   const rounds = roundService({ store: collection(folders[1]), quizzes, config });
   const cleanup = () => {
-    try { media.cleanup(folders); } catch (err) { console.error(`Aufräumen der Bilder: ${err.message}`); }
+    for (const store of [media, songs]) {
+      try { store.cleanup(folders); } catch (err) { console.error(`Aufräumen der Medien: ${err.message}`); }
+    }
   };
   cleanup();
   const daily = setInterval(cleanup, 86_400_000);
@@ -92,6 +96,13 @@ export function createApp(config) {
   }
   const playerCookie = (req, round) => cookies(req).get(`p_${round.id}`);
 
+  /** Wer lädt hier Medien einer Runde? Quizmaster mit ?gm, sonst Mitspieler. */
+  function viewerOf(req, round) {
+    if (new URL(req.url, 'http://x').searchParams.has('gm') && currentUser(req) === round.owner) return { role: 'gm' };
+    const player = rounds.playerByToken(round, playerCookie(req, round));
+    return player && { role: 'player', playerId: player.id };
+  }
+
   async function read(req, type, limit) {
     if (!String(req.headers['content-type']).startsWith(type)) throw new UserError('Falsches Format.', 415);
     const chunks = [];
@@ -147,11 +158,31 @@ export function createApp(config) {
       if (image?.owner !== user) throw new UserError('Dieses Bild gibt es nicht.', 404);
       return webp(res, await media.render(image, 'none', 0, 1));
     }],
+    ['POST', /^\/api\/songs\/([\w-]{1,40})\/(\d{1,3})$/, async (req, res, upload, part) => {
+      const user = requireUser(req);
+      songs.addPart(user, upload, Number(part), await read(req, 'application/octet-stream', config.partLimit));
+      return {};
+    }],
+    ['POST', /^\/api\/songs\/([\w-]{1,40})$/, async (req, res, upload) => {
+      const user = requireUser(req);
+      const { id, name, durationMs } = songs.finish(user, upload, (await body(req)).name);
+      return { id, name, durationMs };
+    }],
+    ['GET', /^\/api\/songs\/([\w-]+)$/, async (req, res, id) => {
+      const user = requireUser(req);
+      if (songs.info(id)?.owner !== user) throw new UserError('Diesen Song gibt es nicht.', 404);
+      return mp3(req, res, await songs.read(id));
+    }],
+    ['GET', /^\/api\/play\/([^/]+)\/song\/(\d+)\/(\d+)$/, async (req, res, code, index, count) => {
+      const round = findRound(req, code);
+      const viewer = viewerOf(req, round);
+      const found = viewer && rounds.song(round, viewer, Number(index), Number(count));
+      if (!found) throw new UserError('Dieser Ausschnitt läuft gerade nicht.', 404);
+      return mp3(req, res, await songs.cut(found.id, found.from, found.to));
+    }],
     ['GET', /^\/api\/play\/([^/]+)\/image\/(\d+)\/(\d+)$/, async (req, res, code, index, stage) => {
       const round = findRound(req, code);
-      const player = rounds.playerByToken(round, playerCookie(req, round));
-      const gm = new URL(req.url, 'http://x').searchParams.has('gm') && currentUser(req) === round.owner;
-      const viewer = gm ? { role: 'gm' } : player && { role: 'player', playerId: player.id };
+      const viewer = viewerOf(req, round);
       const found = viewer && rounds.image(round, viewer, Number(index), Number(stage));
       if (!found) throw new UserError('Dieses Bild gibt es nicht.', 404);
       return webp(res, await media.render(found.image, found.effect, found.stage, found.stages));
@@ -186,6 +217,21 @@ export function createApp(config) {
   function webp(res, data) {
     res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'private, max-age=3600' });
     res.end(data);
+  }
+
+  /** Safari spielt Ton nur ab, wenn der Server auch Teilstücke (Range) liefert. */
+  function mp3(req, res, data) {
+    const head = { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, no-store', 'Accept-Ranges': 'bytes' };
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+    const start = range ? Number(range[1]) : 0;
+    if (!range || start >= data.length) {
+      res.writeHead(200, { ...head, 'Content-Length': data.length });
+      return void res.end(data);
+    }
+    const end = Math.min(data.length - 1, range[2] ? Number(range[2]) : Infinity);
+    const part = data.subarray(start, end + 1);
+    res.writeHead(206, { ...head, 'Content-Length': part.length, 'Content-Range': `bytes ${start}-${end}/${data.length}` });
+    res.end(part);
   }
 
   function json(res, status, data) {

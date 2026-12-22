@@ -157,6 +157,20 @@ label.file:focus-within { outline: 3px solid #2f8fe0; outline-offset: 2px; }
 .note-text.plain { font-weight: 500; }
 .play-area .notes li { min-height: 44px; padding: 5px 10px 5px 6px; background: var(--bg-deep); }
 
+/* Songs */
+.media { display: flex; flex-wrap: wrap; gap: 8px; }
+.media.filled { display: grid; justify-items: start; gap: 14px; }
+.media.filled > div { width: 100%; }
+.song-edit { display: grid; gap: 12px; padding: 14px; border: 2px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+.song-edit audio { width: 100%; }
+.song { display: grid; gap: 12px; }
+.song .big { width: 100%; }
+.speaker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-weight: 650; }
+.segmented { display: flex; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; }
+.segmented button { font: inherit; font-weight: 700; min-height: 44px; padding: 6px 16px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.segmented button[aria-pressed=true] { background: var(--ink); color: #fff; }
+.segmented button:focus-visible { outline-offset: -4px; }
+
 /* Ankündigung vor jeder Frage */
 .intro { display: grid; gap: 6px; }
 .intro-lead { font-weight: 650; opacity: .8; }
