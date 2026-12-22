@@ -4,6 +4,8 @@ import { credit, picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
 import { follow, soundReady, unlock } from './sound.js';
+import { icon } from './icons.js';
+import { ask, header, menu, notice, progress } from './ui.js';
 
 const app = document.getElementById('app');
 const code = decodeURIComponent(location.pathname.split('/')[2]);
@@ -33,9 +35,9 @@ function players(s) {
       ? h('ul', s.players.map((p) => h('li', { class: p.id === active ? 'active' : '' },
         h('span.dot', { class: p.online ? 'on' : '', title: p.online ? 'Verbunden' : 'Nicht verbunden' }),
         h('span.name', pill(s, p.id), !p.online && h('small', ' offline')),
-        game?.answered?.includes(p.id) && game.phase === 'question' && h('span.tick', { title: 'Hat geantwortet' }, '✓'),
+        game?.answered?.includes(p.id) && game.phase === 'question' && h('span.tick', { title: 'Hat geantwortet' }, icon('check')),
         s.status === 'lobby'
-          ? h('button.icon', { 'aria-label': `${p.name} entfernen`, onclick: () => confirm(`${p.name} entfernen?`) && room.send('kick', { playerId: p.id }) }, '×')
+          ? h('button.icon', { 'aria-label': `${p.name} entfernen`, onclick: async () => { if (await ask(`${p.name} entfernen?`, { yes: 'Entfernen' })) room.send('kick', { playerId: p.id }); } }, icon('close'))
           : h('span.score', String(p.score)))))
       : h('p.muted', 'Noch niemand da.'),
     s.status !== 'lobby' && h('p.muted.code-line', 'Code: ', h('span.code-inline', s.code)));
@@ -44,16 +46,15 @@ function players(s) {
 function lobby(s) {
   loadInvite(s);
   return h('section.card.lobby',
-    h('p', 'Sag deinen Freunden diesen Code:'),
+    h('p.muted', 'Mit diesem Code spielen deine Freunde mit:'),
     h('p.code', s.code),
     invite && h('img.qr', { src: invite.qr, alt: 'QR-Code zum Mitspielen', width: 240, height: 240 }),
-    invite && h('div.link-row',
-      h('span.link', invite.url),
-      h('button.btn.small', {
-        onclick: async () => {
-          try { await navigator.clipboard.writeText(invite.url); toast('Link kopiert.'); } catch { toast('Kopieren geht hier nicht. Markier den Link von Hand.'); }
-        },
-      }, 'Link kopieren')),
+    invite && h('span.link', invite.url),
+    invite && h('button.btn.small', {
+      onclick: async () => {
+        try { await navigator.clipboard.writeText(invite.url); toast('Link kopiert.'); } catch { toast('Kopieren geht hier nicht. Markier den Link von Hand.'); }
+      },
+    }, icon('copy'), 'Link kopieren'),
     h('button.btn.primary.big', { id: 'start', disabled: !s.players.length, onclick: () => room.send('start') },
       s.players.length ? `Mit ${plural(s.players.length, 'Spieler', 'Spielern')} starten` : 'Warte auf Spieler'));
 }
@@ -72,12 +73,12 @@ function songPanel(s) {
   return h('div.song',
     phase === 'question' && [
       h('button.btn.primary.big', { id: 'play', disabled: song.playing || Boolean(buzz), onclick: () => { unlock(); room.send('play'); } },
-        song.playing ? 'Song läuft …' : song.count ? `Weitere ${seconds} spielen` : `${seconds} Song spielen`),
+        icon('music'), song.playing ? 'Song läuft …' : song.count ? `Weitere ${seconds} spielen` : `${seconds} Song spielen`),
       h('div.timer-slot', song.playing ? countdown(song) : h('p.muted', `Gespielt bis ${clock(song.position)} von ${clock(song.durationMs)}`)),
     ],
     h('div.speaker', h('span', { id: 'speaker-label' }, 'Ton'),
       h('div.segmented', { role: 'group', 'aria-labelledby': 'speaker-label' }, speaker(false, 'Nur bei mir'), speaker(true, 'Auf allen Geräten'))),
-    song.playing && !soundReady() && h('button.btn', { id: 'sound', onclick: () => { unlock(); } }, 'Ton einschalten'));
+    song.playing && !soundReady() && h('button.btn', { id: 'sound', onclick: () => { unlock(); } }, icon('sound'), 'Ton einschalten'));
 }
 
 /** Was gerade passiert und was der Quizmaster tun kann. */
@@ -133,52 +134,61 @@ function revealState({ image, phase, buzz }) {
   return phase === 'question' && buzz ? `${text}, angehalten` : text;
 }
 
-function question(s) {
+const text = (s) => {
   const g = s.game;
   const q = g.question;
-  return h('section.card.stage',
-    h('p.muted', `Frage ${g.index + 1} von ${g.total}`, g.phase !== 'intro' && ` · ${INPUT_NAMES[q.input]} · ${q.points} Punkte${q.penalty ? ', falsch kostet Punkte' : ''}`),
-    g.phase === 'intro' && [intro(s), songPanel(s), h('div.control', control(s)), h('p.muted', 'Nur du siehst die Frage schon:')],
+  return [
     h('h1.question-text', q.text),
     picture(s.code, g, { gm: true }),
     credit(g.credit),
     g.phase !== 'intro' && g.image && g.image.effect !== 'none' && h('p.muted.reveal-state', revealState(g)),
     q.kind === 'options'
-      ? h('ol.gm-options', { class: g.phase === 'reveal' ? 'resolved' : '' }, q.options.map((o, i) => h('li', { class: i === g.solution ? 'correct' : '' },
+      ? h('ol.gm-options', { class: g.phase === 'reveal' ? 'resolved' : '' }, q.options.map((o, i) => h('li', { class: `${i === g.solution ? 'correct' : ''} ${o.length > 16 ? 'long' : ''}` },
         h('span.badge', LETTERS[i]),
         h('span.option-text', o, i === g.solution && h('span.right-tag', 'Richtig')),
         picked(s, i))))
       : h('p.solution', 'Lösung: ', h('strong', q.kind === 'estimate' ? formatNumber(g.solution) : g.solution)),
-    g.phase === 'question' && songPanel(s),
-    notes(s, (a) => g.phase === 'judging' && judge(a.playerId, a.correct)),
-    g.phase !== 'intro' && h('div.control', control(s)));
+  ];
+};
+
+/** Die Knöpfe stehen immer unten in der Karte, egal was gerade passiert. */
+function question(s) {
+  const g = s.game;
+  const q = g.question;
+  return h('section.card.stage',
+    h('p.muted', g.phase === 'intro' ? 'Das sehen gerade alle:' : `${INPUT_NAMES[q.input]} · ${q.points} Punkte${q.penalty ? ', falsch kostet Punkte' : ''}`),
+    g.phase === 'intro'
+      ? [intro(s), h('div.preview', h('p.muted', 'Nur du siehst schon die Frage:'), text(s)), songPanel(s)]
+      : [text(s), songPanel(s), notes(s, (a) => g.phase === 'judging' && judge(a.playerId, a.correct))],
+    h('div.control', control(s)));
 }
 
 const restart = (s) => busy(async () => {
-  if (s.status === 'running' && !confirm('Runde von vorne starten? Alle Punkte gehen verloren.')) return;
+  if (s.status === 'running' && !(await ask('Von vorne starten?', { text: 'Alle Punkte dieser Runde gehen verloren.', yes: 'Von vorne starten' }))) return;
   await api('POST', `/api/rounds/${s.id}/restart`);
 });
 
 function draw(s) {
   document.title = `${s.title} · Quiztory`;
+  const running = s.status === 'running';
   mount(app,
-    h('header.top',
-      h('a.logo', { href: '/quizze' }, 'Quiztory'),
-      h('span.title', s.title),
-      s.status === 'running' && h('button.btn.ghost', { onclick: restart(s) }, 'Neu starten')),
+    header({ home: '/quizze', title: running ? `Frage ${s.game.index + 1} von ${s.game.total}` : s.title, actions: [
+      menu('round-menu', 'Mehr zur Runde', [
+        { label: 'Zu deinen Quizzen', icon: 'back', href: '/quizze' },
+        running && { label: 'Von vorne starten', icon: 'restart', danger: true, onclick: restart(s) },
+      ]),
+    ] }),
+    running && h('div.host-progress', progress(s.game.index, s.game.total)),
     h('div.host-grid',
       s.status === 'lobby' ? lobby(s)
         : s.status === 'finished'
           ? h('section.card.result', leaderboard(s.leaderboard), h('div.actions',
-            h('button.btn.primary', { onclick: restart(s) }, 'Noch mal spielen'), h('a.btn', { href: '/quizze' }, 'Zu deinen Quizzen')))
+            h('button.btn.primary', { onclick: restart(s) }, icon('restart'), 'Noch mal spielen'), h('a.btn', { href: '/quizze' }, 'Zu deinen Quizzen')))
           : question(s),
       s.status !== 'finished' && players(s)));
 }
 
-function message(title) {
-  mount(app, h('header.top', h('a.logo', { href: '/quizze' }, 'Quiztory')),
-    h('section.card', h('h1', title), h('a.btn.primary', { href: '/quizze' }, 'Zu deinen Quizzen')));
-}
+const message = (title) => mount(app, header({ home: '/quizze' }), notice(title, null, '/quizze', 'Zu deinen Quizzen'));
 
 busy(async () => {
   const { user } = await api('GET', '/api/me');

@@ -1,5 +1,6 @@
 // Live-Verbindung zur Runde: verbindet neu und zeichnet bei jedem neuen Zustand.
 import { api, h, toast } from './common.js';
+import { icon } from './icons.js';
 
 export function live({ code, gm = false, draw, gone, onState }) {
   let ws;
@@ -112,7 +113,7 @@ export function leaderboard(rows, me) {
   const winners = rows.filter((r) => r.rank === 1).map((r) => r.name);
   const names = winners.length > 1 ? `${winners.slice(0, -1).join(', ')} und ${winners.at(-1)}` : winners[0];
   return [
-    h('h1.winner', names, winners.length > 1 ? ' gewinnen!' : ' gewinnt!'),
+    h('h1.winner', h('span.trophy', icon('trophy')), h('span', names, winners.length > 1 ? ' gewinnen!' : ' gewinnt!')),
     h('ol.leaderboard', rows.map((r) =>
       h('li', { class: `${r.rank === 1 ? 'first' : ''} ${r.id === me ? 'me' : ''}` },
         h('span.rank', `${r.rank}.`), h('span.name', r.name), h('span.score', String(r.score))))),

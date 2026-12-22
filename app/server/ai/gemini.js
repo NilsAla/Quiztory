@@ -1,4 +1,4 @@
-// Verbindung zu Google Gemini. Der Schlüssel bleibt auf dem Server und steht
+// Verbindung zu Google Gemini, jeweils mit dem Schlüssel des Gamemasters. Er steht
 // in einem Header, damit er nie in einer Adresse oder einem Protokoll landet.
 import { UserError } from '../errors.js';
 
@@ -8,18 +8,18 @@ const SPECIAL = /image|tts|audio|live|embedding|robotics|computer|research|trans
 
 function explain(status, error) {
   const reasons = (error?.details ?? []).map((d) => d.reason);
-  if (status === 401 || status === 403 || reasons.includes('API_KEY_INVALID')) return 'Gemini nimmt den hinterlegten Schlüssel nicht an.';
-  if (status === 402) return 'Das Gemini-Guthaben ist aufgebraucht.';
+  if (status === 401 || status === 403 || reasons.includes('API_KEY_INVALID')) return 'Gemini nimmt deinen Schlüssel nicht an. Prüf ihn in den Einstellungen.';
+  if (status === 402) return 'Dein Gemini-Guthaben ist aufgebraucht.';
   if (status === 404) return 'Dieses Modell gibt es nicht mehr. Nimm ein anderes.';
-  if (status === 429) return 'Das Gemini-Kontingent ist gerade aufgebraucht. Warte etwas oder nimm ein anderes Modell.';
+  if (status === 429) return 'Dein Gemini-Kontingent ist gerade aufgebraucht. Warte etwas oder nimm ein anderes Modell.';
   if (status >= 500) return 'Gemini ist gerade überlastet. Versuch es gleich noch mal oder nimm ein anderes Modell.';
   return 'Gemini hat die Anfrage abgelehnt. Versuch es mit einem anderen Modell.';
 }
 
-export function gemini({ key, geminiUrl }) {
-  let cache = null; // { at, models }
+export function gemini({ geminiUrl }) {
+  const cache = new Map(); // Schlüssel -> { at, models }
 
-  async function call(path, { body, signal, timeoutMs = 20_000 } = {}) {
+  async function call(key, path, { body, signal, timeoutMs = 20_000 } = {}) {
     const timeout = AbortSignal.timeout(timeoutMs);
     let res;
     let data;
@@ -44,14 +44,14 @@ export function gemini({ key, geminiUrl }) {
   }
 
   return {
-    enabled: Boolean(key),
-
-    async models() {
-      if (cache && Date.now() - cache.at < LIST_MS) return cache.models;
+    /** Modelle, die mit diesem Schlüssel ein Quiz schreiben können. */
+    async models(key) {
+      for (const [k, entry] of cache) if (Date.now() - entry.at > LIST_MS) cache.delete(k);
+      if (cache.has(key)) return cache.get(key).models;
       const all = [];
       let token = '';
       do {
-        const page = await call(`models?pageSize=1000${token && `&pageToken=${encodeURIComponent(token)}`}`);
+        const page = await call(key, `models?pageSize=1000${token && `&pageToken=${encodeURIComponent(token)}`}`);
         all.push(...(page.models ?? []));
         token = page.nextPageToken ?? '';
       } while (token);
@@ -59,18 +59,18 @@ export function gemini({ key, geminiUrl }) {
         .map((m) => ({ id: String(m.name).replace(/^models\//, ''), name: m.displayName || m.name, methods: m.supportedGenerationMethods ?? [] }))
         .filter((m) => /^gemini-[\w.-]+$/.test(m.id) && m.methods.includes('generateContent') && !SPECIAL.test(m.id))
         .map(({ id, name }) => ({ id, name }));
-      cache = { at: Date.now(), models };
+      cache.set(key, { at: Date.now(), models });
       return models;
     },
 
     /** Stellt eine Anfrage und gibt die Antwort als Objekt nach dem Schema zurück. */
-    async json(model, { system, prompt, schema, signal }) {
+    async json(key, model, { system, prompt, schema, signal }) {
       const body = {
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema },
       };
-      const ask = () => call(`models/${encodeURIComponent(model)}:generateContent`, { body, signal, timeoutMs: 240_000 });
+      const ask = () => call(key, `models/${encodeURIComponent(model)}:generateContent`, { body, signal, timeoutMs: 240_000 });
       const data = await ask().catch(async (err) => {
         if (!err.retry) throw err;
         await new Promise((r) => setTimeout(r, 2500));

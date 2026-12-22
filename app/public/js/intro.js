@@ -1,5 +1,6 @@
 // Ankündigung vor jeder Frage: Was für eine Art Frage kommt gleich?
 import { h, plural } from './common.js';
+import { icon } from './icons.js';
 
 const TITLES = { all: 'Alle antworten', buzzer: 'Buzzer-Frage', turns: 'Reihum' };
 const ANSWERS = { options: 'Antwort antippen', open: 'Antwort eintippen', spoken: 'Antwort laut sagen', estimate: 'Zahl eintippen' };
@@ -29,6 +30,7 @@ export function intro(s) {
     q.penalty && 'Falsch kostet Punkte',
   ];
   return h('div.intro', { role: 'status' },
+    h('span.intro-icon', icon(song ? 'music' : q.kind === 'estimate' ? 'estimate' : q.input)),
     h('p.intro-lead', 'Gleich kommt'),
     h('p.intro-title', song ? 'Song-Frage' : q.kind === 'estimate' ? 'Schätzfrage' : TITLES[q.input]),
     h('p.intro-hint', hint(s)),

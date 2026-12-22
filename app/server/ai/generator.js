@@ -7,9 +7,15 @@ import { modes } from '../modes/index.js';
 import { gemini } from './gemini.js';
 import { pictures } from './pictures.js';
 
+const NO_KEY = 'Trag erst deinen Gemini-Schlüssel in den Einstellungen ein.';
+const NO_MODEL = 'Dieses Modell gibt es nicht mehr. Nimm ein anderes.';
 const KEEP_MS = 60 * 60_000;
 
-export function generatorService({ config, quizzes, media }) {
+/** Ohne eigene Wahl das aktuelle schnelle Modell. */
+const choose = (models, wanted) =>
+  (models.find((m) => m.id === wanted) ?? models.find((m) => m.id === 'gemini-flash-latest') ?? models.find((m) => m.id.includes('flash')) ?? models[0])?.id ?? '';
+
+export function generatorService({ config, users, quizzes, media }) {
   const ai = gemini(config);
   const images = pictures(config);
   const { generate, validate } = modes.quiz;
@@ -17,9 +23,9 @@ export function generatorService({ config, quizzes, media }) {
   const limit = limiter(config.perHour, 60 * 60_000);
   const stop = new AbortController();
 
-  async function run(job, model, wishes) {
+  async function run(job, key, model, wishes) {
     const { signal } = stop;
-    const answer = await ai.json(model, { ...generate.request(wishes), signal });
+    const answer = await ai.json(key, model, { ...generate.request(wishes), signal });
     const raw = (Array.isArray(answer?.questions) ? answer.questions : []).filter((q) => q && typeof q === 'object');
 
     let found = new Map();
@@ -56,15 +62,45 @@ export function generatorService({ config, quizzes, media }) {
   }
 
   return {
-    async info() {
-      if (!ai.enabled) return { enabled: false, models: [] };
-      return { enabled: true, models: await ai.models() };
+    /** Was die Oberfläche wissen darf. Vom Schlüssel nur die letzten vier Zeichen. */
+    async settings(user) {
+      const { key, model } = users.ai(user);
+      if (!key) return { ready: false, models: [] };
+      const base = { ready: true, ending: key.slice(-4) };
+      try {
+        const models = await ai.models(key);
+        return { ...base, models, model: choose(models, model) };
+      } catch (err) {
+        if (!(err instanceof UserError)) throw err;
+        return { ...base, models: [], model, error: err.message };
+      }
     },
 
+    /** Neuer Schlüssel (wird erst bei Google geprüft) oder anderes Modell. */
+    async configure(user, raw) {
+      const saved = users.ai(user);
+      let key = saved.key;
+      if (raw.key !== undefined) {
+        key = typeof raw.key === 'string' ? raw.key.trim() : '';
+        if (!/^[\w.-]{20,200}$/.test(key)) throw new UserError('Das sieht nicht nach einem Gemini-Schlüssel aus. Kopier ihn noch mal vollständig.');
+      }
+      if (!key) throw new UserError(NO_KEY);
+      const models = await ai.models(key);
+      if (!models.length) throw new UserError('Mit diesem Schlüssel gibt es kein passendes Gemini-Modell.');
+      const wanted = raw.model ?? saved.model;
+      if (raw.model !== undefined && !models.some((m) => m.id === wanted)) throw new UserError(NO_MODEL);
+      users.setAi(user, { key, model: choose(models, wanted) });
+      return this.settings(user);
+    },
+
+    forget: (user) => users.setAi(user, { key: '', model: '' }),
+
     async start(owner, raw) {
-      if (!ai.enabled) throw new UserError('Auf dem Server ist noch kein Gemini-Schlüssel hinterlegt.');
+      const { key } = users.ai(owner);
+      if (!key) throw new UserError(NO_KEY);
       const wishes = generate.parseWishes(raw);
-      if (!(await ai.models()).some((m) => m.id === raw.model)) throw new UserError('Dieses Modell gibt es nicht mehr. Nimm ein anderes.');
+      if (!(await ai.models(key)).some((m) => m.id === raw.model)) throw new UserError(NO_MODEL);
+      users.setAi(owner, { key, model: raw.model }); // beim nächsten Mal wieder vorausgewählt
       for (const [id, j] of jobs) if (Date.now() - j.at > KEEP_MS) jobs.delete(id);
       if ([...jobs.values()].some((j) => j.owner === owner && j.status === 'running')) throw new UserError('Es wird gerade schon ein Quiz für dich geschrieben.');
       limit.check(owner);
@@ -72,7 +108,7 @@ export function generatorService({ config, quizzes, media }) {
       const id = randomUUID();
       const job = { owner, status: 'running', step: 'Gemini schreibt die Fragen …', at: Date.now() };
       jobs.set(id, job);
-      run(job, raw.model, wishes).catch((err) => {
+      run(job, key, raw.model, wishes).catch((err) => {
         if (!(err instanceof UserError) && !stop.signal.aborted) console.error(err);
         job.status = 'failed';
         job.error = err instanceof UserError ? err.message : 'Da ist etwas schiefgelaufen.';

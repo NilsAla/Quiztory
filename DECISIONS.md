@@ -281,5 +281,18 @@ Pro Quiz einstellbar. Öffentliche Quizze können alle Accounts spielen.
 ## D046 – Quizze mit KI erstellen
 Gamemaster geben Thema, Wissensstand und Schwierigkeit an, Google Gemini
 schreibt die Fragen: Multiple Choice, Schätzen und Buzzer, mit Bildern,
-ohne Musik. Das Modell ist in der Oberfläche wählbar. Der Gemini-Schlüssel
-gehört dem Betreiber.
+ohne Musik. Schlüssel und Modell: D047.
+
+## D047 – Gemini-Schlüssel und Modell pro Gamemaster
+Jeder Gamemaster trägt den eigenen Schlüssel in der Oberfläche ein und
+wählt dort das eigene Modell. Ersetzt den gemeinsamen Schlüssel des
+Betreibers aus der ersten Fassung von D046.
+
+## D048 – Oberfläche hell und dunkel, für alle Gerätegrößen
+Die Oberfläche soll ordentlich, klar verständlich, einfach zu bedienen
+und modern sein. Es gibt einen hellen und einen dunklen Modus.
+
+## D049 – Bedienung des Frage-Editors
+Die Frageart wird oben über Buttons mit Symbol gewählt, die passenden
+Antwortfelder erscheinen darunter. Dateien lassen sich per Drag & Drop
+hinzufügen.

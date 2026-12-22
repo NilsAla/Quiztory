@@ -16,8 +16,8 @@ bestätigt und leicht änderbar.
       Sekunden. Voreingestellt sind 3 zum Antippen und 15 zum Eintippen.
 - [ ] [Annahme] Nach dem Buzzern nicht zu antworten zählt wie eine
       falsche Antwort, auch beim Punktabzug.
-- [ ] [Annahme] Eingabeart wird pro Frage gewählt; das Quiz hat einen
-      Standardwert für neue Fragen (Buzzer, Reihum oder alle).
+- [ ] [Annahme] Neue Fragen übernehmen Eingabeart und Punkte der letzten
+      Frage. Einen eigenen Standardwert im Quiz gibt es nicht mehr.
 - [ ] [Annahme] Reihum: Die nächste Frage beginnt bei der Person nach
       der, die zuletzt dran war. Erster ist, wer zuerst beigetreten ist.
 - [ ] [Annahme] Reihum: Getrennte Spieler werden ausgelassen, der
@@ -48,8 +48,9 @@ Bilder und mündliche Antworten (v2):
 - [ ] [Annahme] Die eigene Wahl ist bis zum Auflösen gelb.
 - [ ] [Annahme] Schätzfragen (D044): Bei gleichem Abstand bekommen alle
       davon die vollen Punkte. Es antworten immer alle gleichzeitig.
-- [ ] [Annahme] KI-Quizze (D046): Alle Accounts dürfen den Schlüssel
-      benutzen, höchstens 20 Quizze pro Account und Stunde, 3 bis 30 Fragen.
+- [ ] [Annahme] Gemini-Schlüssel (D047) liegen verschlüsselt auf dem
+      Server. Nach dem Speichern zeigt die Oberfläche sie nicht mehr an.
+- [ ] [Annahme] KI-Quizze (D046): höchstens 20 Quizze pro Account und Stunde, 3 bis 30 Fragen.
       Fertige Quizze sind privat und werden vor dem Spielen geprüft.
 - [ ] [Annahme] KI-Bilder sind Hauptbilder aus Wikipedia mit freier Lizenz.
       Urheber und Lizenz stehen beim Bild, für Spieler ab dem Auflösen.
@@ -130,7 +131,12 @@ Bilder und mündliche Antworten (v2):
 ## I. Design und Bedienung
 
 - [x] Kein gemeinsamer Bildschirm, jeder am eigenen Gerät (D028)
-- [ ] Visuelles Grunddesign (erster Entwurf in Stage 1 vorhanden)
+- [x] Hell und dunkel, alle Gerätegrößen (D048)
+- [x] Bedienung des Frage-Editors (D049)
+- [ ] [Annahme] Anfangs gilt die Einstellung des Geräts, der Knopf oben
+      schaltet um. Die Wahl bleibt in diesem Browser gespeichert.
+- [ ] [Annahme] Im Editor ist immer nur eine Frage aufgeklappt. Punkte,
+      Zeit und Abzug stecken eingeklappt darunter.
 - [ ] Anzeige für Gruppen von 9 oder mehr Spielern?
 
 ## J. Dokumentenpflege

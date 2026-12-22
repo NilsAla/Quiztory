@@ -81,29 +81,17 @@ Update (laufende Runden gehen danach weiter):
 
 ## KI-Quizze
 
-Dafür braucht der Server einen Gemini-Schlüssel (aus Google AI Studio). Er
-liegt in einer eigenen Datei, die nur root lesen kann, nicht im Git und
-nicht im Browser:
+Jeder Gamemaster trägt den eigenen Gemini-Schlüssel (aus Google AI Studio)
+in der Oberfläche ein: Übersicht, dann "Einstellungen". Dort steht auch das
+Modell. Am Server ist nichts einzurichten. Ohne Schlüssel läuft alles andere
+normal.
 
-    sudo touch /etc/quiztory.env && sudo chmod 600 /etc/quiztory.env
-    sudo nano /etc/quiztory.env
+Der Schlüssel liegt verschlüsselt in `users.json` und geht nie zurück an den
+Browser. Wer den ganzen Datenordner lesen kann, kann ihn entschlüsseln.
 
-Hinein kommt eine Zeile:
-
-    GEMINI_API_KEY=dein-schluessel
-
-Dann `sudo systemctl edit quiztory` öffnen und eintragen:
-
-    [Service]
-    EnvironmentFile=/etc/quiztory.env
-
-Zum Schluss `sudo systemctl restart quiztory`. Ohne Schlüssel läuft alles
-andere normal weiter.
-
-Jedes KI-Quiz verbraucht Kontingent oder Guthaben des Schlüssels, alle
-Accounts dürfen ihn benutzen. Die Grenze pro Stunde steht in
-`server/config.js`. An Google gehen nur Thema und Einstellungen. Bilder holt
-der Server von Wikipedia und Wikimedia Commons.
+Jedes KI-Quiz verbraucht Kontingent oder Guthaben dieses Schlüssels. Die
+Grenze pro Stunde steht in `server/config.js`. An Google gehen nur Thema und
+Einstellungen. Bilder holt der Server von Wikipedia und Wikimedia Commons.
 
 ## nginx statt Caddy
 
@@ -122,16 +110,17 @@ nginx reicht also.
 | `PUBLIC_URL` | aus der Anfrage | Adresse für Link und QR-Code |
 | `TRUST_PROXY` | aus | `1`, wenn ein eigener Proxy davor steht |
 | `DATA_DIR` | `app/data` | Ablage für Accounts, Quizze, Runden, Bilder und Songs |
-| `GEMINI_API_KEY` | leer | Schaltet KI-Quizze ein |
 | `WIKIMEDIA_CONTACT` | leer | Freiwillige Kontaktangabe bei Bildabrufen |
 
 Spielwerte wie Spielerzahl und Buzzer-Zeit stehen in `server/config.js`.
 
 ## Daten
 
-Im Datenordner liegen `users.json` (Passwörter nur als Hash), `secret`,
-`quizzes/`, `rounds/`, `images/` und `songs/`. Für ein Backup reicht eine Kopie des Ordners. Er
-gehört nicht ins Git-Repo. Es darf nur ein Serverprozess gleichzeitig laufen.
+Im Datenordner liegen `users.json` (Passwörter nur als Hash,
+Gemini-Schlüssel verschlüsselt), `secret`, `quizzes/`, `rounds/`, `images/`
+und `songs/`. Für ein Backup reicht eine Kopie des ganzen Ordners. Ohne
+`secret` müssen Gemini-Schlüssel neu eingetragen werden. Der Ordner gehört
+nicht ins Git-Repo. Es darf nur ein Serverprozess gleichzeitig laufen.
 
 ## Aufbau
 

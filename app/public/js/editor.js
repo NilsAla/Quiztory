@@ -1,4 +1,6 @@
 import { api, busy, formatNumber, h, INPUT_NAMES, LETTERS, mount, toast } from './common.js';
+import { icon } from './icons.js';
+import { ask, chips, header, menu, notice, slider, toggle } from './ui.js';
 import { credit } from './picture.js';
 import { uploadImage, uploadSong } from './upload.js';
 
@@ -7,277 +9,385 @@ let id = location.pathname.split('/')[2];
 if (id === 'neu') id = null;
 
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
-let dirty = false;
 let quiz = { title: '', mode: 'quiz', public: false, content: { defaultInput: 'all', questions: [] } };
 
-/** Nicht jede Antwortform passt zu jeder Eingabeart. */
-function fixInput(q) {
-  if (q.content.kind === 'estimate') q.settings.input = 'all';
-  if (q.content.kind === 'spoken' && q.settings.input === 'all') q.settings.input = 'buzzer';
-  return q;
-}
+// ---------- Zustand der Oberfläche, wird nicht gespeichert
+let dirty = false;
+let openId = null;          // nur eine Frage ist aufgeklappt, sonst wird die Seite endlos lang
+let extrasId = null;        // Frage mit aufgeklappten Einstellungen
+let popping = '';           // was beim nächsten Zeichnen aufpoppen soll: 'all' oder 'last'
+const songs = new Set();    // Song-Fragen, auch solange die MP3 noch fehlt
+const parked = new Map();   // Song einer Frage, die gerade eine andere Art ist, falls man sich nur vertippt hat
+const uploads = new Map();  // laufende Uploads: id -> Text
 
-// Beide Antwortformen bleiben beim Umschalten erhalten; der Server speichert nur die gewählte.
-const newQuestion = (last) => fixInput({
-  id: uid(),
-  content: { kind: last?.content.kind ?? 'options', text: '', options: ['', '', '', ''], correct: null, solution: '' },
-  settings: { effect: { type: 'top', seconds: 20 }, input: quiz.content.defaultInput, points: last?.settings.points ?? 100, penalty: false, editable: false },
-});
-
+const TYPES = [
+  ['options', 'Auswahl', '🔠'], ['open', 'Eintippen', '✍️'], ['spoken', 'Mündlich', '🎤'], ['estimate', 'Schätzen', '🎯'], ['song', 'Song', '🎸'],
+];
+const WHO = [['all', 'Alle gleichzeitig', '👥'], ['buzzer', 'Buzzer', '🔴'], ['turns', 'Reihum', '🔁']];
 const HINTS = {
-  all: 'Alle antworten verdeckt. Du schließt ab, wenn du so weit bist.',
-  buzzer: 'Wer zuerst buzzert, darf antworten. Ist es falsch oder die Zeit um, ist der Buzzer für die anderen wieder frei.',
+  all: 'Alle antworten verdeckt, du löst auf.',
+  buzzer: 'Wer zuerst drückt, darf antworten. Ist es falsch, sind die anderen wieder dran.',
   turns: 'Einer ist dran. Liegt er falsch, bekommt der Nächste dieselbe Frage.',
+  spoken: 'Die Antwort wird laut gesagt, du tippst auf richtig oder falsch.',
+  estimate: 'Alle tippen verdeckt eine Zahl. Wer am nächsten dran ist, bekommt die Punkte.',
+  song: 'Du spielst den Song Stück für Stück an. Wer ihn erkennt, buzzert und sagt es laut.',
 };
-
-const SPOKEN = {
-  buzzer: 'Wer zuerst buzzert, sagt die Antwort laut. Du tippst auf richtig oder falsch.',
-  turns: 'Wer dran ist, sagt die Antwort laut. Du tippst auf richtig oder falsch.',
-};
-const ESTIMATE = 'Alle tippen verdeckt eine Zahl. Wer am nächsten dran ist, bekommt die Punkte, bei gleichem Abstand alle davon.';
-const EFFECTS = {
-  top: 'Von oben aufdecken', bottom: 'Von unten aufdecken', left: 'Von links aufdecken', right: 'Von rechts aufdecken',
-  blur: 'Unscharf, wird klarer', none: 'Sofort ganz zeigen',
-};
+const EFFECTS = [
+  ['none', 'Sofort da', '⚡'], ['blur', 'Unscharf', '🌫️'], ['top', 'Von oben', '⬇️'], ['bottom', 'Von unten', '⬆️'], ['left', 'Von links', '➡️'], ['right', 'Von rechts', '⬅️'],
+];
 const ANSWER_SECONDS = { options: 3, open: 15, spoken: 0 }; // wie in server/config.js
 const SLOW = 60;
 const FAST = 5;
+const NO_LIMIT = 61;
 
-const change = (fn, redraw = false) => (e) => {
-  fn(e.target);
+const emoji = (list) => list.map(([value, label, symbol]) => [value, label, h('span.emoji', { 'aria-hidden': 'true' }, symbol)]);
+const isSong = (q) => Boolean(q.content.audio) || songs.has(q.id);
+const typeOf = (q) => (isSong(q) ? 'song' : q.content.kind);
+const typeInfo = (q) => TYPES.find(([key]) => key === typeOf(q));
+
+function touch() {
   dirty = true;
+  const el = document.querySelector('.save-state');
+  if (el) el.textContent = 'Noch nicht gespeichert';
+}
+const change = (fn, redraw = false) => (e) => {
+  fn(e?.target);
+  touch();
   if (redraw) draw();
 };
 
-const select = (props, value, hide = []) =>
-  h('select', props, Object.entries(INPUT_NAMES).filter(([key]) => !hide.includes(key)).map(([key, name]) => h('option', { value: key, selected: key === value }, name)));
-
-/** Regler für die Zeit nach dem Buzzern. Mündlich steht ganz rechts für "kein Limit". */
-function answerTime(q, k) {
+// ---------- Fragearten
+/** Nicht jede Frageart passt zu jeder Eingabeart. */
+function setType(q, type) {
   const { content: c, settings: s } = q;
-  if (s.input !== 'buzzer') return null;
-  const spoken = c.kind === 'spoken';
-  const NONE = 61;
-  const text = (n) => (n === 0 ? 'Kein Limit, du entscheidest' : `${n} Sekunden`);
-  const value = s.answerSeconds ?? ANSWER_SECONDS[c.kind];
-  const label = h('output', { id: `${k}-time-text`, class: 'time-value' }, text(value));
-  return h('div.answer-time',
-    h('div.time-head', h('label', { for: `${k}-time` }, 'Zeit zum Antworten nach dem Buzzern'), label),
-    h('div.speed', h('span', '2 s'),
-      h('input', {
-        id: `${k}-time`, type: 'range', min: 2, max: spoken ? NONE : 60, step: 1, value: value || NONE,
-        'aria-describedby': `${k}-time-text`,
-        oninput: change((t) => {
-          s.answerSeconds = t.valueAsNumber === NONE ? 0 : t.valueAsNumber;
-          label.textContent = text(s.answerSeconds);
-        }),
-      }),
-      h('span', spoken ? 'kein Limit' : '60 s')),
-    spoken && value > 0 && h('p.hint', 'Den Timer sehen alle. Ist er abgelaufen, entscheidest trotzdem du.'));
-}
-
-function pictureFields(q, k) {
-  const { content: c, settings: s } = q;
-  const pick = h('input.visually-hidden', {
-    id: `${k}-file`, type: 'file', accept: 'image/jpeg,image/png,image/webp,image/gif',
-    onchange: busy(async () => {
-      const file = pick.files[0];
-      if (!file) return;
-      toast('Bild wird hochgeladen …');
-      const first = !c.image;
-      c.image = await uploadImage(file);
-      // Bei noch leeren Antworten passt mündlich mit Buzzer am besten.
-      if (first && !c.solution && c.options.every((o) => !o)) {
-        c.kind = 'spoken';
-        delete s.answerSeconds;
-        if (s.input === 'all') s.input = 'buzzer';
-      }
-      dirty = true;
-      toast('Bild ist da.');
-      draw();
-    }),
-  });
-  const chooser = h('label.btn.small.file', pick, c.image ? 'Anderes Bild' : 'Bild hinzufügen');
-  if (!c.image) return chooser;
-  const speed = (seconds) => `${seconds} Sekunden bis zum ganzen Bild`;
-  const label = h('output', { id: `${k}-speed-text`, class: 'hint' }, speed(s.effect.seconds));
-  return h('div.picture-edit',
-    h('div.thumb-box', h('img.thumb', { src: `/api/images/${c.image.id}`, alt: 'Bild zur Frage' }), credit(c.image.credit)),
-    h('div.picture-settings',
-      h('label', { for: `${k}-effect` }, 'Wie erscheint das Bild?'),
-      h('select', { id: `${k}-effect`, onchange: change((t) => { s.effect.type = t.value; }, true) },
-        Object.entries(EFFECTS).map(([key, name]) => h('option', { value: key, selected: key === s.effect.type }, name))),
-      s.effect.type !== 'none' && [
-        h('label', { for: `${k}-speed` }, 'Tempo'),
-        h('div.speed', h('span', 'langsam'),
-          h('input', {
-            id: `${k}-speed`, type: 'range', min: FAST, max: SLOW, step: 1, value: SLOW + FAST - s.effect.seconds,
-            'aria-describedby': `${k}-speed-text`,
-            oninput: change((t) => { s.effect.seconds = SLOW + FAST - t.valueAsNumber; label.textContent = speed(s.effect.seconds); }),
-          }),
-          h('span', 'schnell')),
-        label,
-      ],
-      h('div.actions', chooser,
-        h('button.btn.small.danger', { type: 'button', onclick: change(() => { delete c.image; }, true) }, 'Bild entfernen'))));
-}
-
-function songFields(q, k) {
-  const { content: c, settings: s } = q;
-  const pick = h('input.visually-hidden', {
-    id: `${k}-song-file`, type: 'file', accept: '.mp3,audio/mpeg',
-    onchange: busy(async () => {
-      const file = pick.files[0];
-      if (!file) return;
-      const song = await uploadSong(file, (percent) => toast(`Song wird hochgeladen … ${percent} %`));
-      if (!c.audio) {
-        Object.assign(s, { input: 'buzzer', snippetSeconds: 5, answerSeconds: 10 });
-        c.kind = 'spoken';
-        c.text ||= 'Wie heißt dieser Song?';
-      }
-      c.audio = song;
-      dirty = true;
-      toast('Song ist da.');
-      draw();
-    }),
-  });
-  const chooser = h('label.btn.small.file', pick, c.audio ? 'Anderer Song' : 'Song hinzufügen');
-  if (!c.audio) return chooser;
-  const text = () => (s.snippetSeconds === 1 ? '1 Sekunde' : `${s.snippetSeconds} Sekunden`);
-  const label = h('output', { id: `${k}-snippet-text`, class: 'time-value' }, text());
-  const length = Math.round(c.audio.durationMs / 1000);
-  return h('div.song-edit',
-    h('p', h('strong', c.audio.name), ` (${Math.floor(length / 60)}:${String(length % 60).padStart(2, '0')})`),
-    h('audio', { src: `/api/songs/${c.audio.id}`, controls: true, preload: 'none' }),
-    h('div.answer-time',
-      h('div.time-head', h('label', { for: `${k}-snippet` }, 'So lange läuft der Song pro Klick'), label),
-      h('div.speed', h('span', '1 s'),
-        h('input', {
-          id: `${k}-snippet`, type: 'range', min: 1, max: 30, step: 1, value: s.snippetSeconds,
-          'aria-describedby': `${k}-snippet-text`,
-          oninput: change((t) => { s.snippetSeconds = t.valueAsNumber; label.textContent = text(); }),
-        }),
-        h('span', '30 s'))),
-    h('div.actions', chooser,
-      h('button.btn.small.danger', { type: 'button', onclick: change(() => { delete c.audio; }, true) }, 'Song entfernen')));
-}
-
-function answers(q, k) {
-  const c = q.content;
-  if (c.kind !== 'options') {
-    return [
-      h('label', { for: `${k}-solution` }, c.kind === 'estimate' ? 'Richtige Zahl, ohne Einheit (sieht nur der Quizmaster, bis aufgelöst wird)' : 'Lösung (sieht nur der Quizmaster, bis aufgelöst wird)'),
-      h('input', { id: `${k}-solution`, value: typeof c.solution === 'number' ? formatNumber(c.solution) : c.solution, maxLength: 200, inputMode: c.kind === 'estimate' ? 'decimal' : 'text', oninput: change((t) => { c.solution = t.value; }) }),
-    ];
+  if (type === 'song') {
+    songs.add(q.id);
+    if (parked.has(q.id)) c.audio = parked.get(q.id);
+    c.kind = 'spoken';
+    Object.assign(s, { input: 'buzzer', snippetSeconds: s.snippetSeconds ?? 5, answerSeconds: 10 });
+    c.text ||= 'Wie heißt dieser Song?';
+    return;
   }
-  return h('fieldset.options',
-    h('legend', 'Antworten, die richtige markieren'),
-    c.options.map((option, n) => h('div.option-row',
-      h('input', { type: 'radio', name: `${k}-correct`, id: `${k}-correct-${n}`, checked: c.correct === n, 'aria-label': `Antwort ${LETTERS[n]} ist richtig`, onchange: change(() => { c.correct = n; }) }),
-      h('input', { id: `${k}-option-${n}`, value: option, maxLength: 200, placeholder: `Antwort ${LETTERS[n]}`, 'aria-label': `Antwort ${LETTERS[n]}`, oninput: change((t) => { c.options[n] = t.value; }) }),
-      c.options.length > 2 && h('button.icon', {
-        type: 'button', 'aria-label': `Antwort ${LETTERS[n]} entfernen`,
-        onclick: change(() => {
-          c.options.splice(n, 1);
-          if (c.correct === n) c.correct = null;
-          else if (c.correct > n) c.correct--;
-        }, true),
-      }, '×'))),
-    c.options.length < 6 && h('button.btn.small', { type: 'button', onclick: change(() => c.options.push(''), true) }, 'Antwort hinzufügen'));
+  songs.delete(q.id);
+  if (c.audio) parked.set(q.id, c.audio);
+  delete c.audio;
+  c.kind = type;
+  delete s.answerSeconds; // Eintippen braucht mehr Zeit als Antippen
+  if (type === 'estimate') s.input = 'all';
+  if (type === 'spoken' && s.input === 'all') s.input = 'buzzer';
+}
+
+function addQuestion(type) {
+  const last = quiz.content.questions.at(-1);
+  const q = {
+    id: uid(),
+    content: { kind: 'options', text: '', options: ['', '', '', ''], correct: null, solution: '' },
+    settings: { effect: { type: 'top', seconds: 20 }, input: last?.settings.input ?? 'all', points: last?.settings.points ?? 100, penalty: false, editable: false },
+  };
+  setType(q, type);
+  quiz.content.questions.push(q);
+  openId = q.id;
+  extrasId = null;
+  popping = 'all';
+  touch();
+  draw();
+  document.getElementById(`q-${q.id}-text`).focus({ preventScroll: true });
+  document.getElementById(`q-${q.id}`).scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+/** Was fehlt noch? Steht an der zugeklappten Frage. */
+function missing(q) {
+  const c = q.content;
+  if (isSong(q) && !c.audio) return 'Der Song fehlt noch';
+  if (!c.text.trim()) return 'Der Fragetext fehlt noch';
+  if (c.kind === 'options') {
+    if (c.options.some((o) => !o.trim())) return 'Eine Antwort ist noch leer';
+    return c.correct === null && 'Welche Antwort stimmt?';
+  }
+  return !String(c.solution ?? '').trim() && 'Die Lösung fehlt noch';
+}
+
+// ---------- Dateien: hineinziehen oder antippen
+async function addFile(q, file) {
+  if (uploads.has(q.id)) throw new Error('Warte kurz, es wird schon etwas hochgeladen.');
+  const { content: c } = q;
+  const song = file.type === 'audio/mpeg' || /\.mp3$/i.test(file.name);
+  if (!song && !file.type.startsWith('image/')) throw new Error('Das geht hier nicht. Nimm ein Bild oder einen Song als MP3.');
+  const show = (text) => {
+    uploads.set(q.id, text);
+    const el = document.getElementById(`q-${q.id}-drop-text`);
+    if (el) el.textContent = text;
+  };
+  openId = q.id;
+  uploads.set(q.id, song ? 'Song wird hochgeladen …' : 'Bild wird hochgeladen …');
+  draw();
+  try {
+    if (song) {
+      const audio = await uploadSong(file, (percent) => show(`Song wird hochgeladen … ${percent} %`));
+      if (!isSong(q)) setType(q, 'song');
+      c.audio = audio;
+    } else {
+      c.image = await uploadImage(file);
+    }
+    touch();
+  } finally {
+    uploads.delete(q.id);
+    popping = 'media';
+    draw();
+  }
+}
+
+function dropZone(q, k, { song = false, label, compact = false }) {
+  const pick = h('input.visually-hidden', {
+    id: `${k}-${song ? 'song' : 'image'}-file`, type: 'file',
+    accept: song ? '.mp3,audio/mpeg' : 'image/jpeg,image/png,image/webp,image/gif,.mp3,audio/mpeg',
+    onchange: busy(async () => { if (pick.files[0]) await addFile(q, pick.files[0]); }),
+  });
+  if (compact) return h('label.btn.small.file', pick, icon('restart'), label);
+  const busyText = uploads.get(q.id);
+  return h('label.drop.file', { class: busyText ? 'loading' : '' }, pick,
+    h('span.emoji', { 'aria-hidden': 'true' }, song ? '🎸' : '🖼️'),
+    h('span', h('strong', { id: `${k}-drop-text` }, busyText ?? label), h('span.muted.drop-hint', 'Hierher ziehen oder antippen')));
+}
+
+/** Die ganze Karte nimmt Dateien an, nicht nur das gestrichelte Feld. */
+function droppable(card, q) {
+  let depth = 0;
+  const files = (e) => e.dataTransfer?.types.includes('Files');
+  card.addEventListener('dragenter', (e) => { if (files(e)) { depth++; card.classList.add('dropping'); } });
+  card.addEventListener('dragleave', (e) => { if (files(e) && --depth <= 0) { depth = 0; card.classList.remove('dropping'); } });
+  card.addEventListener('drop', (e) => {
+    e.preventDefault();
+    depth = 0;
+    card.classList.remove('dropping');
+    const file = e.dataTransfer.files[0];
+    if (file) busy(() => addFile(q, file))();
+  });
+  return card;
+}
+// Daneben fallen gelassen, würde der Browser die Datei öffnen und die Seite wäre weg.
+for (const type of ['dragover', 'drop']) addEventListener(type, (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+
+function songPart(q, k) {
+  const { content: c, settings: s } = q;
+  if (!c.audio) return dropZone(q, k, { song: true, label: 'Song als MP3 hinzufügen' });
+  const length = Math.round(c.audio.durationMs / 1000);
+  return h('div.box', { class: popping === 'media' ? 'pop' : '' },
+    h('p', h('strong', c.audio.name), h('span.muted', ` ${Math.floor(length / 60)}:${String(length % 60).padStart(2, '0')}`)),
+    h('audio', { src: `/api/songs/${c.audio.id}`, controls: true, preload: 'none' }),
+    slider({
+      id: `${k}-snippet`, label: 'So lange läuft er pro Klick', min: 1, max: 30, value: s.snippetSeconds,
+      text: (n) => (n === 1 ? '1 Sekunde' : `${n} Sekunden`), left: '1 s', right: '30 s',
+      oninput: (n) => { s.snippetSeconds = n; touch(); },
+    }),
+    h('div.actions', uploads.has(q.id) ? h('p.muted', { id: `${k}-drop-text` }, uploads.get(q.id)) : dropZone(q, k, { song: true, label: 'Anderer Song', compact: true })));
+}
+
+function picturePart(q, k) {
+  const { content: c, settings: s } = q;
+  if (!c.image) return dropZone(q, k, { label: isSong(q) ? 'Bild dazu (muss nicht sein)' : 'Bild oder Song dazu (muss nicht sein)' });
+  return h('div.box.picture-edit', { class: popping === 'media' ? 'pop' : '' },
+    h('div.thumb-box',
+      h('img.thumb', { src: `/api/images/${c.image.id}`, alt: 'Bild zur Frage' }),
+      credit(c.image.credit),
+      h('div.actions',
+        uploads.has(q.id) ? h('p.muted', { id: `${k}-drop-text` }, uploads.get(q.id)) : dropZone(q, k, { label: 'Ersetzen', compact: true }),
+        h('button.btn.small.danger', { type: 'button', onclick: change(() => { delete c.image; }, true) }, icon('trash'), 'Entfernen'))),
+    h('div.picture-settings',
+      chips({ id: `${k}-effect`, label: 'Wie erscheint es?', options: emoji(EFFECTS), value: s.effect.type, onchange: (v) => { s.effect.type = v; touch(); draw(); } }),
+      s.effect.type !== 'none' && slider({
+        id: `${k}-speed`, label: 'Bis es ganz da ist', min: FAST, max: SLOW, value: SLOW + FAST - s.effect.seconds,
+        text: (n) => `${SLOW + FAST - n} Sekunden`, left: 'langsam', right: 'schnell',
+        oninput: (n) => { s.effect.seconds = SLOW + FAST - n; touch(); },
+      })));
+}
+
+// ---------- Antworten
+function solutionField(q, k) {
+  const c = q.content;
+  const number = c.kind === 'estimate';
+  return h('div.answers', { class: popping === 'all' ? 'popping' : '' },
+    h('p.answers-title', { id: `${k}-solution-label` }, number ? 'Die richtige Zahl' : 'Die Lösung', h('span.muted', number ? 'ohne Einheit' : 'siehst bis zum Auflösen nur du')),
+    h('div.answer.correct',
+      h('span.badge', icon('check')),
+      h('input', {
+        id: `${k}-solution`, value: typeof c.solution === 'number' ? formatNumber(c.solution) : c.solution, maxLength: 200, autocomplete: 'off',
+        placeholder: number ? '330' : 'Richtige Antwort', 'aria-labelledby': `${k}-solution-label`, inputMode: number ? 'decimal' : 'text',
+        onkeydown: (e) => { if (e.key === 'Enter') e.preventDefault(); },
+        oninput: change((t) => { c.solution = t.value; }),
+      })));
+}
+
+function optionFields(q, k) {
+  const c = q.content;
+  const add = () => {
+    c.options.push('');
+    popping = 'last';
+    touch(); draw();
+    document.getElementById(`${k}-option-${c.options.length - 1}`).focus();
+  };
+  return h('fieldset.answers', { class: popping === 'all' ? 'popping' : popping === 'last' ? 'popping-last' : '' },
+    h('legend.answers-title', 'Antworten', c.correct === null && h('span.muted', 'Hak die richtige ab')),
+    h('div.answer-grid',
+      c.options.map((option, n) => h('div.answer', { class: c.correct === n ? 'correct' : '' },
+        h('span.badge', LETTERS[n]),
+        h('input', {
+          id: `${k}-option-${n}`, value: option, maxLength: 200, autocomplete: 'off', placeholder: `Antwort ${LETTERS[n]}`, 'aria-label': `Antwort ${LETTERS[n]}`,
+          oninput: change((t) => { c.options[n] = t.value; }),
+          onkeydown: (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault(); // weiter zur nächsten Antwort statt speichern
+            document.getElementById(`${k}-option-${n + 1}`)?.focus();
+          },
+        }),
+        c.options.length > 2 && h('button.icon.remove', {
+          type: 'button', 'aria-label': `Antwort ${LETTERS[n]} entfernen`,
+          onclick: change(() => {
+            c.options.splice(n, 1);
+            if (c.correct === n) c.correct = null;
+            else if (c.correct > n) c.correct--;
+          }, true),
+        }, icon('close')),
+        h('label.mark', { title: 'Das ist die richtige Antwort' },
+          h('input', { type: 'radio', name: `${k}-correct`, id: `${k}-correct-${n}`, checked: c.correct === n, 'aria-label': `Antwort ${LETTERS[n]} ist richtig`, onchange: change(() => { c.correct = n; }, true) }),
+          h('span', icon('check'))))),
+      c.options.length < 6 && h('button.answer.add', { type: 'button', id: `${k}-add`, onclick: add }, icon('plus'), 'Antwort')));
+}
+
+// ---------- Seltener gebraucht, deshalb eingeklappt
+function extras(q, k) {
+  const { content: c, settings: s } = q;
+  const open = extrasId === q.id;
+  const seconds = s.answerSeconds ?? ANSWER_SECONDS[c.kind];
+  const summary = [`${s.points || 0} Punkte`, s.input === 'buzzer' && (seconds ? `${seconds} s zum Antworten` : 'ohne Zeitlimit'), s.penalty && s.input !== 'all' && 'Minuspunkte', s.editable && s.input === 'all' && 'änderbar'];
+  const spoken = c.kind === 'spoken';
+  const points = h('input', { id: `${k}-points`, type: 'number', min: 1, max: 100000, step: 1, value: s.points, inputMode: 'numeric', oninput: change((t) => { s.points = t.valueAsNumber; }) });
+  const step = (by, label, symbol) => h('button.btn', { type: 'button', 'aria-label': label, onclick: change(() => { s.points = Math.max(1, Math.round(((s.points || 0) + by) / 50) * 50 || 1); points.value = s.points; }) }, symbol);
+  return h('div.extras', { class: open ? 'open' : '' },
+    h('button.extras-toggle', { type: 'button', id: `${k}-extras`, 'aria-expanded': String(open), onclick: () => { extrasId = open ? null : q.id; draw(); } },
+      icon('settings'), h('span', summary.filter(Boolean).join(' · ')), icon('chevron')),
+    open && h('div.box',
+      h('div.field', h('label', { for: `${k}-points` }, 'Punkte'), h('div.stepper', step(-50, 'Weniger Punkte', '−'), points, step(50, 'Mehr Punkte', '+'))),
+      s.input === 'buzzer' && slider({
+        id: `${k}-time`, label: 'Zeit zum Antworten nach dem Buzzern', min: 2, max: spoken ? NO_LIMIT : 60, value: seconds || NO_LIMIT,
+        text: (n) => (n === NO_LIMIT ? 'Kein Limit' : `${n} Sekunden`), left: '2 s', right: spoken ? 'kein Limit' : '60 s',
+        oninput: (n) => { s.answerSeconds = n === NO_LIMIT ? 0 : n; touch(); },
+      }),
+      s.input === 'all'
+        ? toggle(`${k}-editable`, 'Antwort darf noch geändert werden', s.editable, (on) => { s.editable = on; touch(); })
+        : toggle(`${k}-penalty`, 'Falsche Antwort kostet Punkte', s.penalty, (on) => { s.penalty = on; touch(); })));
+}
+
+function questionBody(q, k) {
+  const { content: c, settings: s } = q;
+  const type = typeOf(q);
+  return h('div.q-body',
+    h('div.types', chips({
+      id: `${k}-type`, label: 'Was für eine Frage?', options: emoji(TYPES), value: type,
+      onchange: (v) => { setType(q, v); popping = 'all'; touch(); draw(); },
+    })),
+    h('div.who',
+      !['song', 'estimate'].includes(type) && chips({
+        id: `${k}-input`, label: 'Wer antwortet?', options: emoji(WHO.filter(([key]) => type !== 'spoken' || key !== 'all')), value: s.input,
+        onchange: (v) => { s.input = v; touch(); draw(); },
+      }),
+      h('p.hint', HINTS[type] ?? HINTS[s.input])),
+    type === 'song' && songPart(q, k),
+    h('textarea.q-text', { id: `${k}-text`, rows: 2, maxLength: 500, value: c.text, placeholder: 'Schreib deine Frage …', 'aria-label': 'Frage', oninput: change((t) => { c.text = t.value; }) }),
+    picturePart(q, k),
+    c.kind === 'options' ? optionFields(q, k) : solutionField(q, k),
+    extras(q, k));
 }
 
 function questionCard(q, i) {
   const list = quiz.content.questions;
   const { content: c, settings: s } = q;
   const k = `q-${q.id}`;
+  const open = openId === q.id;
   const move = (by) => change(() => { list.splice(i, 1); list.splice(i + by, 0, q); }, true);
-  return h('section.card.question',
-    h('div.section-head',
-      h('h2', `Frage ${i + 1}`),
-      h('div.actions',
-        h('button.icon', { type: 'button', id: `${k}-up`, disabled: i === 0, 'aria-label': 'Nach oben', onclick: move(-1) }, '↑'),
-        h('button.icon', { type: 'button', id: `${k}-down`, disabled: i === list.length - 1, 'aria-label': 'Nach unten', onclick: move(1) }, '↓'),
-        h('button.btn.small.danger', {
-          type: 'button',
-          onclick: () => {
-            if (c.text && !confirm(`Frage ${i + 1} löschen?`)) return;
-            list.splice(i, 1); dirty = true; draw();
+  const problem = !open && missing(q);
+  const [type, name, symbol] = typeInfo(q);
+  return droppable(h('section.card.question', { id: k, class: open ? 'open' : '' },
+    h('div.q-head',
+      h('button.q-toggle', { type: 'button', id: `${k}-toggle`, 'aria-expanded': String(open), onclick: () => toggleQuestion(q) },
+        h('span.q-num', String(i + 1)),
+        h('span.q-info',
+          h('strong', open ? `Frage ${i + 1}` : c.text.trim() || 'Neue Frage'),
+          !open && (problem ? h('span.muted.todo', problem) : h('span.muted', `${symbol} ${name}`, !['song', 'estimate'].includes(type) && ` · ${INPUT_NAMES[s.input]}`, ` · ${s.points || 0} Punkte`))),
+        c.image && !open && h('img.q-thumb', { src: `/api/images/${c.image.id}`, alt: '' }),
+        icon('chevron')),
+      menu(`${k}-menu`, `Mehr zu Frage ${i + 1}`, [
+        { label: 'Nach oben', icon: 'up', disabled: i === 0, keep: true, onclick: move(-1) },
+        { label: 'Nach unten', icon: 'down', disabled: i === list.length - 1, keep: true, onclick: move(1) },
+        {
+          label: 'Frage löschen', icon: 'trash', danger: true,
+          onclick: async () => {
+            if (c.text && !(await ask(`Frage ${i + 1} löschen?`, { text: `„${c.text}“` }))) return;
+            list.splice(list.indexOf(q), 1); touch(); draw();
           },
-        }, 'Löschen'))),
-    h('label', { for: `${k}-text` }, 'Frage'),
-    h('textarea', { id: `${k}-text`, rows: 2, maxLength: 500, value: c.text, oninput: change((t) => { c.text = t.value; }) }),
-    h('div.media', { class: c.image || c.audio ? 'filled' : '' }, pictureFields(q, k), songFields(q, k)),
-    h('div.fields',
-      !c.audio && h('div', h('label', { for: `${k}-kind` }, 'Antwortform'),
-        h('select', { id: `${k}-kind`, onchange: change((t) => {
-          c.kind = t.value;
-          delete s.answerSeconds; // Eintippen braucht mehr Zeit als Antippen
-          fixInput(q);
-        }, true) },
-          h('option', { value: 'options', selected: c.kind === 'options' }, 'Zur Auswahl'),
-          h('option', { value: 'open', selected: c.kind === 'open' }, 'Eintippen'),
-          h('option', { value: 'spoken', selected: c.kind === 'spoken' }, 'Mündlich'),
-          h('option', { value: 'estimate', selected: c.kind === 'estimate' }, 'Schätzen'))),
-      !c.audio && c.kind !== 'estimate' && h('div', h('label', { for: `${k}-input` }, 'Wer antwortet'),
-        select({ id: `${k}-input`, onchange: change((t) => { s.input = t.value; }, true) }, s.input, c.kind === 'spoken' ? ['all'] : [])),
-      h('div', h('label', { for: `${k}-points` }, 'Punkte'),
-        h('input', { id: `${k}-points`, type: 'number', min: 1, max: 100000, step: 1, value: s.points, inputMode: 'numeric', oninput: change((t) => { s.points = t.valueAsNumber; }) }))),
-    h('p.hint', c.audio ? 'Du spielst den Song Stück für Stück an. ' + SPOKEN.buzzer : c.kind === 'estimate' ? ESTIMATE : c.kind === 'spoken' ? SPOKEN[s.input] : HINTS[s.input]),
-    answerTime(q, k),
-    answers(q, k),
-    s.input === 'all'
-      ? h('label.check', h('input', { type: 'checkbox', id: `${k}-editable`, checked: s.editable, onchange: change((t) => { s.editable = t.checked; }) }), 'Spieler dürfen ihre Antwort noch ändern')
-      : h('label.check', h('input', { type: 'checkbox', id: `${k}-penalty`, checked: s.penalty, onchange: change((t) => { s.penalty = t.checked; }) }), 'Falsche Antwort kostet die Punkte der Frage'));
+        },
+      ])),
+    open && questionBody(q, k),
+    h('div.drop-over', { 'aria-hidden': 'true' }, 'Loslassen zum Hinzufügen')), q);
 }
 
-function visibility() {
-  const option = (value, label) => h('button', {
-    type: 'button', id: value ? 'public' : 'private', 'aria-pressed': String((quiz.public === true) === value),
-    onclick: change(() => { quiz.public = value; }, true),
-  }, label);
-  return [
-    h('div.speaker', h('span', { id: 'visibility' }, 'Wer darf es spielen?'),
-      h('div.segmented', { role: 'group', 'aria-labelledby': 'visibility' }, option(false, 'Nur ich'), option(true, 'Alle Gamemaster'))),
-    h('p.hint', quiz.public ? 'Alle mit Account können damit Runden starten. Bearbeiten und löschen kannst nur du.' : 'Nur du siehst dieses Quiz.'),
-  ];
+function toggleQuestion(q) {
+  openId = openId === q.id ? null : q.id;
+  extrasId = null;
+  draw();
+  // Klappt darüber etwas zu, rutscht die Frage sonst aus dem Bild.
+  const card = document.getElementById(`q-${q.id}`);
+  if (card.getBoundingClientRect().top < 0) card.scrollIntoView();
 }
 
 function draw() {
   const list = quiz.content.questions;
   mount(app,
-    h('header.top', h('a.logo', { href: '/quizze' }, 'Quiztory'), h('a.btn.ghost', { href: '/quizze' }, 'Zurück')),
+    header({ home: '/quizze', actions: [h('a.btn.small', { href: '/quizze' }, icon('back'), 'Zurück')] }),
     h('form', { onsubmit: busy(save), noValidate: true },
-      h('section.card',
-        h('h1', id ? 'Quiz bearbeiten' : 'Neues Quiz'),
-        h('label', { for: 'title' }, 'Name'),
-        h('input', { id: 'title', value: quiz.title, maxLength: 80, placeholder: 'Freitagsquiz', oninput: change((t) => { quiz.title = t.value; }) }),
-        h('label', { for: 'default' }, 'Wer antwortet bei neuen Fragen?'),
-        select({ id: 'default', onchange: change((t) => { quiz.content.defaultInput = t.value; }) }, quiz.content.defaultInput),
-        h('p.hint', 'Du kannst das bei jeder Frage einzeln ändern.'),
-        visibility()),
+      h('section.card.quiz-head',
+        h('input', { id: 'title', value: quiz.title, maxLength: 80, placeholder: 'Wie heißt dein Quiz?', 'aria-label': 'Name des Quiz', autocomplete: 'off', oninput: change((t) => { quiz.title = t.value; }) }),
+        chips({
+          id: 'visibility', label: 'Wer darf es spielen?', options: emoji([['private', 'Nur ich', '🔒'], ['public', 'Alle Gamemaster', '👥']]),
+          value: quiz.public ? 'public' : 'private', onchange: (v) => { quiz.public = v === 'public'; touch(); draw(); },
+        }),
+        quiz.public && h('p.hint', 'Alle mit Account können damit Runden starten. Bearbeiten und löschen kannst nur du.')),
       list.map(questionCard),
+      h('section.adder',
+        h('h2', list.length ? 'Nächste Frage' : 'Womit fängst du an?'),
+        h('div.type-buttons', TYPES.map(([key, name, symbol]) => h('button.type-button', { type: 'button', id: `add-${key}`, onclick: () => addQuestion(key) }, h('span.emoji', { 'aria-hidden': 'true' }, symbol), name)))),
       h('div.editor-bar',
-        h('button.btn', {
-          type: 'button',
-          onclick: () => {
-            const q = newQuestion(list.at(-1));
-            list.push(q); dirty = true; draw();
-            const field = document.getElementById(`q-${q.id}-text`);
-            field.focus({ preventScroll: true });
-            field.closest('.card').scrollIntoView({ block: 'start', behavior: 'smooth' });
-          },
-        }, 'Frage hinzufügen'),
+        h('span.save-state', { role: 'status' }, dirty ? 'Noch nicht gespeichert' : id ? 'Alles gespeichert' : ''),
         h('button.btn.primary', 'Speichern'))));
+  popping = '';
+}
+
+function showQuestion(q) {
+  openId = q.id;
+  draw();
+  document.getElementById(`q-${q.id}`).scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
 async function save() {
-  const saved = await api(id ? 'PUT' : 'POST', id ? `/api/quizzes/${id}` : '/api/quizzes', quiz);
+  const { questions } = quiz.content;
+  if (uploads.size) throw new Error('Warte kurz, es wird noch etwas hochgeladen.');
+  const silent = questions.find((q) => isSong(q) && !q.content.audio);
+  if (silent) { showQuestion(silent); throw new Error(`Frage ${questions.indexOf(silent) + 1}: Der Song fehlt noch.`); }
+  let saved;
+  try {
+    saved = await api(id ? 'PUT' : 'POST', id ? `/api/quizzes/${id}` : '/api/quizzes', quiz);
+  } catch (err) {
+    // Der Server nennt die Nummer der Frage: gleich dorthin springen.
+    const q = questions[Number(/^Frage (\d+):/.exec(err.message)?.[1]) - 1];
+    if (q) showQuestion(q);
+    throw err;
+  }
   dirty = false;
   if (!id) {
     id = saved.id;
     history.replaceState(null, '', `/quiz/${id}`);
-    draw();
   }
+  draw();
   toast('Gespeichert.');
 }
 
@@ -290,15 +400,13 @@ busy(async () => {
     try {
       quiz = await api('GET', `/api/quizzes/${id}`);
     } catch (err) {
-      mount(app, h('header.top', h('a.logo', { href: '/quizze' }, 'Quiztory')), h('section.card', h('h1', err.message), h('a.btn.primary', { href: '/quizze' }, 'Zu deinen Quizzen')));
+      mount(app, header({ home: '/quizze' }), notice(err.message, null, '/quizze', 'Zu deinen Quizzen'));
       return;
     }
     for (const q of quiz.content.questions) {
       q.content = { options: ['', '', '', ''], correct: null, solution: '', ...q.content };
       q.settings = { effect: { type: 'top', seconds: 20 }, ...q.settings };
     }
-  } else {
-    quiz.content.questions.push(newQuestion());
   }
   draw();
 })();

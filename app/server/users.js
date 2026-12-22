@@ -27,6 +27,25 @@ export function userStore(dataDir) {
   const sign = (name, expires, user) =>
     crypto.createHmac('sha256', secret).update(`${name}.${expires}.${user.password}`).digest('base64url');
 
+  // Schlüssel zu fremden Diensten liegen verschlüsselt in users.json. Wer nur diese
+  // Datei in die Hände bekommt (z. B. aus einem Backup), kann damit nichts anfangen.
+  const vault = crypto.createHmac('sha256', secret).update('api-keys').digest();
+  function seal(name, text) {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', vault, iv).setAAD(Buffer.from(name));
+    const data = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
+    return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64');
+  }
+  function unseal(name, sealed) {
+    try {
+      const raw = Buffer.from(sealed, 'base64');
+      const decipher = crypto.createDecipheriv('aes-256-gcm', vault, raw.subarray(0, 12)).setAAD(Buffer.from(name)).setAuthTag(raw.subarray(12, 28));
+      return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
+    } catch {
+      return ''; // anderes "secret" als beim Speichern: Der Schlüssel muss neu eingetragen werden
+    }
+  }
+
   return {
     list: () => [...load().keys()],
     has: (name) => load().has(name),
@@ -40,6 +59,17 @@ export function userStore(dataDir) {
       const existed = users.delete(name);
       if (existed) store(users);
       return existed;
+    },
+    /** Gemini-Schlüssel und Modell eines Accounts. Der Schlüssel darf den Server nicht verlassen. */
+    ai(name) {
+      const { key, model = '' } = load().get(name)?.ai ?? {};
+      return { key: key ? unseal(name, key) : '', model };
+    },
+    setAi(name, { key, model }) {
+      const users = load();
+      if (!users.has(name)) return;
+      users.set(name, { ...users.get(name), ai: { key: key && seal(name, key), model } });
+      store(users);
     },
     async verify(name, password) {
       const user = load().get(name);

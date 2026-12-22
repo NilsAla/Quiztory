@@ -64,7 +64,7 @@ Plattformweite Werte (konfigurierbar, nicht im Code fest):
 
 Spielende, Gleichstand und Punkteanzeige: D033, D034.
 
-[Annahme] Das Quiz hat eine Standard-Eingabeart, pro Frage änderbar.
+[Annahme] Neue Fragen übernehmen Eingabeart und Punkte der letzten Frage.
 
 ## Trennung von festen Regeln und GM-Aktionen
 

@@ -23,7 +23,7 @@ Pro Frage wird beim Erstellen festgelegt:
 | Song mit Sekunden pro Klick, nur mündlich mit Buzzer (D042) | Bestätigt |
 | Eingabeart: verdeckt für alle, Buzzer oder Reihum | Bestätigt |
 | Punkte der Frage (fest, durch GM nicht änderbar) | Bestätigt |
-| Standard-Eingabeart im Quiz, pro Frage änderbar | Annahme |
+| Neue Fragen übernehmen Eingabeart und Punkte der letzten | Annahme |
 | Anzahl der Antwortoptionen: 2 bis 6 | Annahme |
 | Genau eine richtige Antwort | Annahme |
 

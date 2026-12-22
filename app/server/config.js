@@ -27,8 +27,7 @@ export const config = {
   song: { leadMs: 800 }, // Zeit zum Laden, bevor ein Ausschnitt losgeht
 
   ai: {
-    key: (process.env.GEMINI_API_KEY || '').trim(),
-    perHour: 20, // Quizze je Account und Stunde, schützt vor Überraschungen auf der Rechnung
+    perHour: 20, // Quizze je Account und Stunde, schützt vor Überraschungen bei Kontingent und Kosten
     geminiUrl: 'https://generativelanguage.googleapis.com/v1beta',
     wikipediaUrl: 'https://de.wikipedia.org/w/api.php',
     commonsUrl: 'https://commons.wikimedia.org/w/api.php',

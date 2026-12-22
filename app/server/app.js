@@ -20,6 +20,7 @@ const PAGES = [
   [/^\/quizze$/, 'dashboard.html'],
   [/^\/quiz\/[\w-]+$/, 'editor.html'],
   [/^\/ki$/, 'ai.html'],
+  [/^\/einstellungen$/, 'settings.html'],
   [/^\/leiten\/[\w-]+$/, 'host.html'],
   [/^\/r\/[^/]+$/, 'play.html'],
 ];
@@ -37,7 +38,7 @@ export function createApp(config) {
   const folders = ['quizzes', 'rounds'].map((f) => path.join(config.dataDir, f));
   const quizzes = quizService(collection(folders[0]), { media, songs });
   const rounds = roundService({ store: collection(folders[1]), quizzes, config });
-  const generator = generatorService({ config: config.ai, quizzes, media });
+  const generator = generatorService({ config: config.ai, users, quizzes, media });
   const cleanup = () => {
     for (const store of [media, songs]) {
       try { store.cleanup(folders); } catch (err) { console.error(`Aufräumen der Medien: ${err.message}`); }
@@ -150,7 +151,9 @@ export function createApp(config) {
     ['PUT', /^\/api\/quizzes\/([\w-]+)$/, async (req, res, id) => quizzes.update(id, requireUser(req), await body(req))],
     ['DELETE', /^\/api\/quizzes\/([\w-]+)$/, (req, res, id) => (quizzes.remove(id, requireUser(req)), {})],
 
-    ['GET', /^\/api\/ai$/, async (req) => (requireUser(req), generator.info())],
+    ['GET', /^\/api\/ai$/, (req) => generator.settings(requireUser(req))],
+    ['PUT', /^\/api\/ai$/, async (req) => generator.configure(requireUser(req), await body(req))],
+    ['DELETE', /^\/api\/ai$/, (req) => (generator.forget(requireUser(req)), {})],
     ['POST', /^\/api\/ai\/jobs$/, async (req) => generator.start(requireUser(req), await body(req))],
     ['GET', /^\/api\/ai\/jobs\/([\w-]+)$/, (req, res, id) => generator.status(id, requireUser(req))],
 

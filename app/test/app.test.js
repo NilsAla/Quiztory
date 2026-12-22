@@ -22,7 +22,7 @@ async function setup(t, extra = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quiztory-'));
   const ctx = { dataDir };
   ctx.boot = async () => {
-    ctx.app = createApp({ ...config, ai: { ...config.ai, key: '' }, ...extra, dataDir, publicUrl: '', trustProxy: false });
+    ctx.app = createApp({ ...config, ...extra, dataDir, publicUrl: '', trustProxy: false });
     await new Promise((r) => ctx.app.server.listen(0, '127.0.0.1', r));
     ctx.host = `127.0.0.1:${ctx.app.server.address().port}`;
   };
@@ -422,6 +422,7 @@ async function fakeWeb(t) {
     const url = new URL(req.url, 'http://x');
     const json = (data, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
     if (url.pathname === '/models') {
+      if (req.headers['x-goog-api-key']?.startsWith('falsch')) return json({ error: { details: [{ reason: 'API_KEY_INVALID' }] } }, 400);
       const m = (id, methods = ['generateContent']) => ({ name: `models/${id}`, displayName: id.toUpperCase(), supportedGenerationMethods: methods });
       return json({ models: [m('gemini-test-flash'), m('gemini-test-pro'), m('gemini-test-image'), m('gemini-embedding', ['embedContent']), m('andere-ki')] });
     }
@@ -453,7 +454,7 @@ async function fakeWeb(t) {
   globalThis.fetch = (url, options) => (String(url).startsWith('https://bilder.test/') ? Promise.resolve(new Response(jpg)) : real(url, options));
   t.after(() => { globalThis.fetch = real; });
   const base = `http://127.0.0.1:${server.address().port}`;
-  web.ai = { ...config.ai, key: 'geheimer-schluessel', geminiUrl: base, wikipediaUrl: `${base}/wikipedia`, commonsUrl: `${base}/commons`, imageHost: 'bilder.test', perHour: 4 };
+  web.ai = { ...config.ai, geminiUrl: base, wikipediaUrl: `${base}/wikipedia`, commonsUrl: `${base}/commons`, imageHost: 'bilder.test', perHour: 4 };
   return web;
 }
 const aiQuestion = (type, extra) => ({ type, question: `Frage ${Math.random()}?`, answer: 'Richtig', wrong: ['F1', 'F2', 'F3'], number: 0, article: '', pictureIsQuestion: false, ...extra });
@@ -465,7 +466,10 @@ test('KI-Quiz: Modelle, Fragearten, Bilder mit Quelle, Schlüssel bleibt geheim'
   await nils.req('POST', '/api/login', { name: 'nils', password: secret('nils') });
   await eva.req('POST', '/api/login', { name: 'eva', password: secret('eva') });
   assert.equal((await browser(ctx).req('GET', '/api/ai')).status, 401);
-  const info = await nils.req('GET', '/api/ai');
+  const key = 'geheimer-testschluessel-9876';
+  assert.equal((await browser(ctx).req('PUT', '/api/ai', { key })).status, 401);
+  const info = await nils.req('PUT', '/api/ai', { key });
+  assert.deepEqual([info.body.ending, info.body.model], ['9876', 'gemini-test-flash']);
   assert.deepEqual(info.body.models.map((m) => m.id), ['gemini-test-flash', 'gemini-test-pro']);
   assert.ok(!info.buffer.includes('geheimer'));
 
@@ -496,7 +500,7 @@ test('KI-Quiz: Modelle, Fragearten, Bilder mit Quelle, Schlüssel bleibt geheim'
   assert.equal((await eva.req('GET', `/api/ai/jobs/${made.job}`)).status, 404);
   const [asked] = web.asked;
   assert.equal(asked.path, '/models/gemini-test-pro:generateContent');
-  assert.equal(asked.key, 'geheimer-schluessel'); assert.equal(asked.search, '');
+  assert.equal(asked.key, key); assert.equal(asked.search, '');
   const quiz = (await nils.req('GET', `/api/quizzes/${made.quizId}`)).body;
   assert.equal(quiz.public, false);
   const [a, b, c] = quiz.content.questions;
@@ -526,10 +530,41 @@ test('KI-Quiz: Modelle, Fragearten, Bilder mit Quelle, Schlüssel bleibt geheim'
   assert.match((await generate()).error, /Zu viele/); // Grenze pro Stunde
 });
 
-test('KI-Quiz: ohne Schlüssel sauber abgeschaltet', async (t) => {
-  const ctx = await setup(t);
-  const nils = browser(ctx);
+test('KI-Einstellungen: jeder Gamemaster hat eigenen Schlüssel und eigenes Modell', async (t) => {
+  const web = await fakeWeb(t);
+  const ctx = await setup(t, { ai: web.ai });
+  const nils = browser(ctx); const eva = browser(ctx);
   await nils.req('POST', '/api/login', { name: 'nils', password: secret('nils') });
-  assert.deepEqual((await nils.req('GET', '/api/ai')).body, { enabled: false, models: [] });
-  assert.match((await nils.req('POST', '/api/ai/jobs', {})).body.error, /kein Gemini-Schlüssel/);
+  await eva.req('POST', '/api/login', { name: 'eva', password: secret('eva') });
+  const get = async (b) => (await b.req('GET', '/api/ai')).body;
+  assert.deepEqual(await get(nils), { ready: false, models: [] });
+  assert.match((await nils.req('POST', '/api/ai/jobs', {})).body.error, /Trag erst deinen Gemini-Schlüssel/);
+  assert.match((await nils.req('PUT', '/api/ai', { model: 'gemini-test-pro' })).body.error, /Trag erst/);
+  assert.match((await nils.req('PUT', '/api/ai', { key: 'kurz' })).body.error, /sieht nicht nach/);
+  assert.match((await nils.req('PUT', '/api/ai', { key: 'falscher-schluessel-0000' })).body.error, /nimmt deinen Schlüssel nicht an/);
+  assert.equal((await get(nils)).ready, false); // falscher Schlüssel wird nicht gespeichert
+
+  const keys = { nils: 'schluessel-von-nils-1111', eva: 'schluessel-von-eva-2222' };
+  await nils.req('PUT', '/api/ai', { key: keys.nils });
+  assert.equal((await get(eva)).ready, false); // gilt nicht für andere
+  await eva.req('PUT', '/api/ai', { key: keys.eva });
+  assert.equal((await nils.req('PUT', '/api/ai', { model: 'gibt-es-nicht' })).status, 400);
+  await nils.req('PUT', '/api/ai', { model: 'gemini-test-pro' });
+  assert.deepEqual([(await get(nils)).model, (await get(eva)).model], ['gemini-test-pro', 'gemini-test-flash']);
+
+  // Auf der Platte nur verschlüsselt, zum Browser nur das Ende. Übersteht Neustart und neues Passwort.
+  const file = fs.readFileSync(path.join(ctx.dataDir, 'users.json'), 'utf8');
+  const sent = (await nils.req('GET', '/api/ai')).buffer.toString();
+  for (const k of Object.values(keys)) { assert.ok(!file.includes(k)); assert.ok(!sent.includes(k)); }
+  await ctx.app.users.setPassword('eva', secret('eva-neu'));
+  assert.equal(ctx.app.users.ai('eva').key, keys.eva);
+
+  web.questions = [aiQuestion('options')];
+  const { body } = await nils.req('POST', '/api/ai/jobs', { topic: 'Tiere', count: 3, kinds: ['options'], level: 'normal', difficulty: 'easy', pictures: false, model: 'gemini-test-flash' });
+  while ((await nils.req('GET', `/api/ai/jobs/${body.job}`)).body.status === 'running') await new Promise((r) => setTimeout(r, 20));
+  assert.equal(web.asked.at(-1).key, keys.nils);
+  assert.equal((await get(nils)).model, 'gemini-test-flash'); // zuletzt benutztes Modell bleibt gewählt
+
+  await nils.req('DELETE', '/api/ai');
+  assert.equal((await get(nils)).ready, false);
 });
