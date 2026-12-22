@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
 import { UserError } from './errors.js';
 import { limiter } from './limiter.js';
+import { mediaStore } from './media.js';
 import { quizService } from './quizzes.js';
 import { roundService } from './rounds.js';
 import { collection } from './storage.js';
@@ -28,8 +29,16 @@ const HEADERS = {
 
 export function createApp(config) {
   const users = userStore(config.dataDir);
-  const quizzes = quizService(collection(path.join(config.dataDir, 'quizzes')));
-  const rounds = roundService({ store: collection(path.join(config.dataDir, 'rounds')), quizzes, config });
+  const media = mediaStore(config.dataDir);
+  const folders = ['quizzes', 'rounds'].map((f) => path.join(config.dataDir, f));
+  const quizzes = quizService(collection(folders[0]), media);
+  const rounds = roundService({ store: collection(folders[1]), quizzes, config });
+  const cleanup = () => {
+    try { media.cleanup(folders); } catch (err) { console.error(`Aufräumen der Bilder: ${err.message}`); }
+  };
+  cleanup();
+  const daily = setInterval(cleanup, 86_400_000);
+  daily.unref();
   const loginLimit = limiter(10, 10 * 60_000);
   const codeLimit = limiter(20, 10 * 60_000);
 
@@ -83,17 +92,22 @@ export function createApp(config) {
   }
   const playerCookie = (req, round) => cookies(req).get(`p_${round.id}`);
 
-  async function body(req) {
-    if (!String(req.headers['content-type']).startsWith('application/json')) throw new UserError('JSON erwartet.', 415);
+  async function read(req, type, limit) {
+    if (!String(req.headers['content-type']).startsWith(type)) throw new UserError('Falsches Format.', 415);
     const chunks = [];
     let size = 0;
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > config.bodyLimit) throw new UserError('Das ist zu groß.', 413);
+      if (size > limit) throw new UserError('Das ist zu groß.', 413);
       chunks.push(chunk);
     }
+    return Buffer.concat(chunks);
+  }
+
+  async function body(req) {
+    const data = await read(req, 'application/json', config.bodyLimit);
     try {
-      return JSON.parse(Buffer.concat(chunks).toString('utf8')) ?? {};
+      return JSON.parse(data.toString('utf8')) ?? {};
     } catch {
       throw new UserError('Ungültige Anfrage.');
     }
@@ -122,6 +136,27 @@ export function createApp(config) {
     ['PUT', /^\/api\/quizzes\/([\w-]+)$/, async (req, res, id) => quizzes.update(id, requireUser(req), await body(req))],
     ['DELETE', /^\/api\/quizzes\/([\w-]+)$/, (req, res, id) => (quizzes.remove(id, requireUser(req)), {})],
 
+    ['POST', /^\/api\/images$/, async (req) => {
+      const user = requireUser(req);
+      const { id, width, height } = await media.add(user, await read(req, 'image/', config.imageLimit));
+      return { id, width, height };
+    }],
+    ['GET', /^\/api\/images\/([\w-]+)$/, async (req, res, id) => {
+      const user = requireUser(req);
+      const image = media.info(id);
+      if (image?.owner !== user) throw new UserError('Dieses Bild gibt es nicht.', 404);
+      return webp(res, await media.render(image, 'none', 0, 1));
+    }],
+    ['GET', /^\/api\/play\/([^/]+)\/image\/(\d+)\/(\d+)$/, async (req, res, code, index, stage) => {
+      const round = findRound(req, code);
+      const player = rounds.playerByToken(round, playerCookie(req, round));
+      const gm = new URL(req.url, 'http://x').searchParams.has('gm') && currentUser(req) === round.owner;
+      const viewer = gm ? { role: 'gm' } : player && { role: 'player', playerId: player.id };
+      const found = viewer && rounds.image(round, viewer, Number(index), Number(stage));
+      if (!found) throw new UserError('Dieses Bild gibt es nicht.', 404);
+      return webp(res, await media.render(found.image, found.effect, found.stage, found.stages));
+    }],
+
     ['GET', /^\/api\/rounds$/, (req) => rounds.list(requireUser(req))],
     ['POST', /^\/api\/rounds$/, async (req) => {
       const user = requireUser(req);
@@ -147,6 +182,11 @@ export function createApp(config) {
       return { code: round.code };
     }],
   ];
+
+  function webp(res, data) {
+    res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'private, max-age=3600' });
+    res.end(data);
+  }
 
   function json(res, status, data) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -183,7 +223,10 @@ export function createApp(config) {
       if (req.method !== 'GET' && !sameOrigin(req)) throw new UserError('Nicht erlaubt.', 403);
       for (const [method, re, fn] of routes) {
         const match = method === req.method && re.exec(pathname);
-        if (match) return json(res, 200, await fn(req, res, ...match.slice(1)));
+        if (!match) continue;
+        const result = await fn(req, res, ...match.slice(1));
+        if (!res.writableEnded) json(res, 200, result);
+        return;
       }
       throw new UserError('Nicht gefunden.', 404);
     } catch (err) {
@@ -265,6 +308,7 @@ export function createApp(config) {
     users,
     close() {
       clearInterval(ping);
+      clearInterval(daily);
       rounds.stop();
       for (const ws of wss.clients) ws.terminate();
       return new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });

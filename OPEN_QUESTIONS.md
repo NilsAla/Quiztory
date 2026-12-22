@@ -26,7 +26,6 @@ bestätigt und leicht änderbar.
 - [ ] [Annahme] Falsche Antworten sind bei Buzzer und Reihum für alle
       sichtbar.
 - [ ] [Annahme] 2 bis 6 Antwortoptionen, genau eine ist richtig.
-- [ ] [Annahme] Nur Text, keine Bilder oder Audio.
 - [ ] [Annahme] Offene Antworten bewertet der Quizmaster.
 - [ ] [Annahme] Eine Runde nutzt eine Kopie des Quiz. Ein Neustart lädt
       den aktuellen Stand des Quiz.
@@ -36,6 +35,19 @@ bestätigt und leicht änderbar.
 - [ ] [Annahme] Der Quizmaster kann Spieler in der Lobby entfernen.
 - [ ] [Annahme] Mindestens ein Spieler ist zum Start nötig.
 - [ ] [Annahme] Tippen auf das Punkte-Overlay zeigt alle Punktestände.
+
+Bilder und mündliche Antworten (v2):
+
+- [ ] [Annahme] Beim Buzzern hält das Aufdecken an, nach einer falschen
+      Antwort läuft es weiter. Nach dem Auflösen sehen alle das ganze Bild.
+- [ ] [Annahme] Tempo: 5 bis 60 Sekunden bis zum ganzen Bild. Auch
+      "Sofort ganz zeigen" ist möglich.
+- [ ] [Annahme] Mündlich hat keinen Timer, der Quizmaster entscheidet.
+      Es geht mit Buzzer und Reihum, nicht mit "alle gleichzeitig".
+- [ ] [Annahme] Ein Bild pro Frage, JPG, PNG, WebP oder GIF (ohne
+      Animation), verkleinert auf höchstens 1000 Pixel.
+- [ ] [Annahme] Bilder, die in keinem Quiz und keiner Runde mehr
+      vorkommen, werden nach einem Tag gelöscht.
 
 ## B. Quiz-Modus
 
@@ -76,8 +88,8 @@ bestätigt und leicht änderbar.
 
 ## G. Inhalte und Medien (ab Kachelwand relevant)
 
-- [ ] Dateiformate und maximale Uploadgröße?
-- [ ] Upload oder externe URLs?
+- [x] Bilder: Upload, siehe Abschnitt A
+- [ ] Audio: Formate, Größe, Ton nur beim Quizmaster oder bei allen?
 - [ ] Videos unterstützen?
 - [ ] Rechtliche Verantwortung für hochgeladene urheberrechtlich
       geschützte Inhalte (Betreiber haftet möglicherweise)?
@@ -90,7 +102,7 @@ bestätigt und leicht änderbar.
       WebSockets, Oberfläche ohne Build-Schritt
 - [ ] Domain und HTTPS?
 - [ ] Backups (Ordner `app/data`)?
-- [ ] Medienspeicherung (ab Kachelwand)?
+- [x] Bilder liegen als Dateien im Datenordner
 - [ ] Unterstützte Sprachen (nur Deutsch?)?
 - [ ] DSGVO, Impressum, Datenschutz bei Gästenamen und Sitzungsdaten?
 

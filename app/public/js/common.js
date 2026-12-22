@@ -20,8 +20,8 @@ export async function api(method, url, data) {
   try {
     res = await fetch(url, {
       method,
-      headers: data === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: data === undefined ? undefined : JSON.stringify(data),
+      headers: data === undefined ? {} : { 'Content-Type': data instanceof Blob ? data.type : 'application/json' },
+      body: data === undefined || data instanceof Blob ? data : JSON.stringify(data),
     });
   } catch {
     throw Object.assign(new Error('Keine Verbindung zum Server.'), { status: 0 });

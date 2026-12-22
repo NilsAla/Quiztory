@@ -166,7 +166,8 @@ festgelegt. Zur Auswahl stehen drei Eingabearten: verdeckt für alle,
 Buzzer, Reihum. Details in QUIZ_MODE.md.
 
 ## D026 – Kein Timer in v1.0 (22.12.2026)
-**Ausnahme durch D029:** Nur der Buzzer hat einen Timer.
+**Ausnahmen:** Antwortzeit beim Buzzer (D029), Aufdecken von Bildern
+(D037).
 
 Ein Zeitlimit, das Antwortphasen automatisch beendet, ist
 Automatisierung und kommt nicht in v1.0. Das automatische Beenden
@@ -223,3 +224,18 @@ Umsetzung: zwei Wörter, z. B. `tiger-pizza`.
 ## D036 – Betrieb und Speicherung (löst D011 für Stage 1)
 Quiztory läuft als Website auf dem vorhandenen vServer. Bewusst schlicht
 und ohne Datenbank: Quizze und Runden liegen als Dateien auf dem Server.
+
+---
+
+# Entscheidungen für v2 (22.12.2026)
+
+## D037 – Bilder in Fragen
+Eine Frage kann ein Bild haben. Pro Frage wählbar: Aufdecken von oben,
+unten, links oder rechts, oder unscharf und immer klarer. Das Tempo wird
+beim Erstellen mit einem Regler eingestellt.
+Das zeitgesteuerte Aufdecken ist eine weitere Ausnahme von D026.
+
+## D038 – Mündliche Antwort
+Wer zuerst buzzert, sagt die Antwort laut. Der Quizmaster tippt auf
+richtig oder falsch. Grund: Eingetippte Antworten sind zu uneindeutig.
+Der 3-Sekunden-Timer (D029) gilt weiter für Antworten zum Antippen.

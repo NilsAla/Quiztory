@@ -1,4 +1,5 @@
 import { api, busy, h, LETTERS, mount } from './common.js';
+import { picture } from './picture.js';
 import { countdown, leaderboard, live } from './live.js';
 
 const app = document.getElementById('app');
@@ -22,7 +23,7 @@ function scoreOverlay(s) {
 /** Darf ich gerade antworten? */
 function canAnswer(s) {
   const g = s.game;
-  if (g.phase !== 'question') return false;
+  if (g.phase !== 'question' || g.question.kind === 'spoken') return false;
   if (g.question.input === 'buzzer') return g.buzz?.playerId === s.me && g.buzz.answer === null;
   if (s.paused) return false;
   if (g.question.input === 'turns') return g.turn?.playerId === s.me && g.turn.answer === null;
@@ -48,12 +49,13 @@ function statusLine(s) {
   }
   if (q.input === 'buzzer') {
     if (g.buzz?.answer != null) return h('p.status', `${nameOf(s, g.buzz.playerId)}: ${show(q, g.buzz.answer)}. Der Quizmaster entscheidet.`);
+    if (g.buzz && q.kind === 'spoken') return h('p.status', { class: g.buzz.playerId === s.me ? 'good' : '' }, g.buzz.playerId === s.me ? 'Du bist dran! Sag deine Antwort.' : `${nameOf(s, g.buzz.playerId)} antwortet`);
     if (g.buzz) return h('p.status', { class: g.buzz.playerId === s.me ? 'good' : '' }, g.buzz.playerId === s.me ? 'Du bist dran, schnell!' : `${nameOf(s, g.buzz.playerId)} hat gebuzzert`);
     if (mine) return h('p.status', 'Du hattest deinen Versuch');
     return h('p.status', g.attempts.length ? 'Der Buzzer ist wieder frei!' : 'Wer weiß es?');
   }
   if (g.turn?.answer != null) return h('p.status', `${nameOf(s, g.turn.playerId)}: ${show(q, g.turn.answer)}. Der Quizmaster entscheidet.`);
-  return g.turn?.playerId === s.me ? h('p.status.good', 'Du bist dran!') : h('p.status', `${nameOf(s, g.turn?.playerId)} ist dran`);
+  return g.turn?.playerId === s.me ? h('p.status.good', q.kind === 'spoken' ? 'Du bist dran! Sag deine Antwort.' : 'Du bist dran!') : h('p.status', `${nameOf(s, g.turn?.playerId)} ist dran`);
 }
 
 function answerArea(s) {
@@ -104,7 +106,7 @@ function history(s) {
     : g.attempts;
   const text = { timeout: 'keine Antwort', skipped: 'übersprungen' };
   return rows.length > 0 && h('ul.attempts', rows.map((a) =>
-    h('li', { class: a.reason === 'correct' ? 'ok' : 'no' }, h('strong', nameOf(s, a.playerId)), ' ', text[a.reason] ?? show(g.question, a.value))));
+    h('li', { class: a.reason === 'correct' ? 'ok' : 'no' }, h('strong', nameOf(s, a.playerId)), ' ', text[a.reason] ?? (a.value === null ? (a.reason === 'correct' ? 'richtig' : 'falsch') : show(g.question, a.value)))));
 }
 
 function draw(s) {
@@ -127,11 +129,12 @@ function draw(s) {
     h('header.top.playing', h('span.title', `Frage ${g.index + 1} von ${g.total}`)),
     scoreOverlay(s),
     s.paused && h('p.paused', { role: 'status' }, 'Pause: Der Quizmaster ist gerade weg'),
-    h('section.play-area', { class: g.question.options?.length > 4 ? 'compact' : '' },
+    h('section.play-area', { class: g.question.options?.length > 4 || (g.image && g.question.options) ? 'compact' : '' },
       h('h1.question-text', g.question.text),
+      picture(s.code, g),
       h('div.live-line', { 'aria-live': 'polite' }, statusLine(s)),
       // Der Platz ist immer reserviert, sonst verrutschen die Antworten beim Buzzern.
-      g.question.input === 'buzzer' && h('div.timer-slot', g.buzz?.endsAt != null && countdown(g.buzz)),
+      g.question.input === 'buzzer' && g.question.kind !== 'spoken' && h('div.timer-slot', g.buzz?.endsAt != null && countdown(g.buzz)),
       answerArea(s),
       buzzerButton(s),
       history(s)));

@@ -9,7 +9,7 @@ Legende: [Bestätigt], [Vorschlag], [Annahme], [Offen]
 
 - [Bestätigt] Der Gamemaster ist reiner Moderator, kein Spieler.
 - [Bestätigt] v1.0 hat maximal 4 Spieler plus GM.
-- [Annahme] Nur Text, keine Bilder oder Audio in v1.0.
+- [Bestätigt] Text und seit v2 auch Bilder (D037). Audio ist noch offen.
 
 ## 2. Frage (Inhalt)
 
@@ -17,7 +17,8 @@ Pro Frage wird beim Erstellen festgelegt:
 
 | Einstellung | Stand |
 |---|---|
-| Fragetyp: feste Antwortoptionen oder offene Antwort | Bestätigt |
+| Fragetyp: feste Optionen, eintippen oder mündlich (D038) | Bestätigt |
+| Bild mit Effekt und Tempo (D037) | Bestätigt |
 | Eingabeart: verdeckt für alle, Buzzer oder Reihum | Bestätigt |
 | Punkte der Frage (fest, durch GM nicht änderbar) | Bestätigt |
 | Standard-Eingabeart im Quiz, pro Frage änderbar | Annahme |
@@ -32,6 +33,7 @@ gespeichert (D008).
 - Feste Optionen: Der Server prüft die Antwort automatisch.
 - Offene Antworten: [Annahme] Der GM bewertet in v1.0 manuell.
   Automatischer Textvergleich ist Automatisierung und kommt später.
+- Mündliche Antworten: [Bestätigt] Der GM tippt auf richtig oder falsch.
 - Der GM bestimmt, wer die Punkte erhält. Er ändert den Punktwert nicht.
 
 ## 4. Eingabearten
@@ -54,7 +56,10 @@ gespeichert (D008).
   sehen den Timer (D029).
 - [Bestätigt] Falsche oder keine Antwort: Der Buzzer wird für die
   anderen wieder frei.
-- [Annahme] Bei offenen Fragen sind es 15 Sekunden, weil getippt wird.
+- [Annahme] Beim Eintippen sind es 15 Sekunden. Mündlich gibt es keinen
+  Timer.
+- [Annahme] Während jemand gebuzzert hat, hält das Aufdecken eines
+  Bildes an.
 - [Bestätigt] Antwortet jemand falsch, darf eine andere Person
   antworten. Dieselbe Person darf pro Frage nicht erneut.
 - [Bestätigt] Punktabzug ist pro Frage einstellbar:
@@ -85,11 +90,11 @@ gespeichert (D008).
 
 ## 5. Gültige Kombinationen
 
-Fragetyp (2) mal Eingabeart (3) ergibt sechs Kombinationen. Das
+Fragetyp (3) mal Eingabeart (3) ergibt neun Kombinationen. Das
 Fähigkeiten-Manifest des Modus soll jede Kombination ausdrücklich
 als gültig oder ungültig markieren. Der Editor zeigt nur gültige
 Kombinationen an (D003). [Vorschlag]
-Stage 1 erlaubt alle sechs. Zu klären: Bei festen Optionen mit Buzzer
+Erlaubt sind alle außer mündlich mit "verdeckt für alle". Zu klären: Bei festen Optionen mit Buzzer
 oder Reihum wird es mit jeder falschen Antwort leichter.
 
 ## 6. Spielende (D033, D034)

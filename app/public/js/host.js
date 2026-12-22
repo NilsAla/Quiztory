@@ -1,4 +1,5 @@
 import { api, busy, h, INPUT_NAMES, LETTERS, mount, plural, toast } from './common.js';
+import { picture } from './picture.js';
 import { countdown, leaderboard, live } from './live.js';
 
 const app = document.getElementById('app');
@@ -57,7 +58,7 @@ function lobby(s) {
 function attempts(s) {
   const text = { timeout: 'keine Antwort', skipped: 'übersprungen' };
   return s.game.attempts.length > 0 && h('ul.attempts', s.game.attempts.map((a) =>
-    h('li', { class: a.reason === 'correct' ? 'ok' : 'no' }, h('strong', nameOf(s, a.playerId)), ' ', text[a.reason] ?? show(s.game.question, a.value))));
+    h('li', { class: a.reason === 'correct' ? 'ok' : 'no' }, h('strong', nameOf(s, a.playerId)), ' ', text[a.reason] ?? (a.value === null ? (a.reason === 'correct' ? 'richtig' : 'falsch') : show(s.game.question, a.value)))));
 }
 
 /** Was gerade passiert und was der Quizmaster tun kann. */
@@ -85,14 +86,22 @@ function control(s) {
   }
   if (q.input === 'buzzer') {
     if (!g.buzz) return [h('p.status', g.attempts.length ? 'Buzzer ist wieder frei' : 'Buzzer ist frei'), close('Auflösen')];
+    if (q.kind === 'spoken') return [h('p.status', h('strong', nameOf(s, g.buzz.playerId)), ' hat gebuzzert. Stimmt die Antwort?'), judge(g.buzz.playerId)];
     if (g.buzz.answer === null) return [h('p.status', h('strong', nameOf(s, g.buzz.playerId)), ' hat gebuzzert'), countdown(g.buzz)];
     return [h('p.status', h('strong', nameOf(s, g.buzz.playerId)), ' sagt: ', show(q, g.buzz.answer)), judge(g.buzz.playerId)];
   }
   if (g.turn?.answer != null) return [h('p.status', h('strong', nameOf(s, g.turn.playerId)), ' sagt: ', show(q, g.turn.answer)), judge(g.turn.playerId)];
   return [
     h('p.status', h('strong', nameOf(s, g.turn.playerId)), ' ist dran'),
+    q.kind === 'spoken' && judge(g.turn.playerId),
     h('div.actions', h('button.btn', { onclick: () => room.send('skip') }, 'Überspringen'), close('Auflösen')),
   ];
+}
+
+function revealState({ image, phase, buzz }) {
+  const shown = Math.round(((image.stage + 1) / (image.last + 1)) * 100);
+  const text = image.effect === 'blur' ? `Die Spieler sehen es zu ${shown} % scharf` : `Die Spieler sehen ${shown} % davon`;
+  return phase === 'question' && buzz ? `${text}, angehalten` : text;
 }
 
 function question(s) {
@@ -101,6 +110,8 @@ function question(s) {
   return h('section.card.stage',
     h('p.muted', `Frage ${g.index + 1} von ${g.total} · ${INPUT_NAMES[q.input]} · ${q.points} Punkte${q.penalty ? ', falsch kostet Punkte' : ''}`),
     h('h1.question-text', q.text),
+    picture(s.code, g, { gm: true }),
+    g.image && g.image.effect !== 'none' && h('p.muted.reveal-state', revealState(g)),
     q.kind === 'options'
       ? h('ol.gm-options', q.options.map((o, i) => h('li', { class: i === g.solution ? 'correct' : '' }, h('span.letter', LETTERS[i]), h('span', o), i === g.solution && h('span.tick', { 'aria-label': 'richtig' }, '✓'))))
       : h('p.solution', 'Lösung: ', h('strong', g.solution)),

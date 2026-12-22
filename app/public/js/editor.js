@@ -1,4 +1,5 @@
 import { api, busy, h, INPUT_NAMES, LETTERS, mount, toast } from './common.js';
+import { uploadImage } from './upload.js';
 
 const app = document.getElementById('app');
 let id = location.pathname.split('/')[2];
@@ -12,14 +13,25 @@ let quiz = { title: '', mode: 'quiz', content: { defaultInput: 'all', questions:
 const newQuestion = (last) => ({
   id: uid(),
   content: { kind: last?.content.kind ?? 'options', text: '', options: ['', '', '', ''], correct: null, solution: '' },
-  settings: { input: quiz.content.defaultInput, points: last?.settings.points ?? 100, penalty: false, editable: false },
+  settings: { effect: { type: 'top', seconds: 20 }, input: quiz.content.defaultInput, points: last?.settings.points ?? 100, penalty: false, editable: false },
 });
 
 const HINTS = {
   all: 'Alle antworten verdeckt. Du schließt ab, wenn du so weit bist.',
-  buzzer: 'Wer zuerst buzzert, hat 3 Sekunden (bei offenen Fragen 15). Danach ist der Buzzer für die anderen wieder frei.',
+  buzzer: 'Wer zuerst buzzert, hat 3 Sekunden (beim Eintippen 15). Danach ist der Buzzer für die anderen wieder frei.',
   turns: 'Einer ist dran. Liegt er falsch, bekommt der Nächste dieselbe Frage.',
 };
+
+const SPOKEN = {
+  buzzer: 'Wer zuerst buzzert, sagt die Antwort laut. Du tippst auf richtig oder falsch.',
+  turns: 'Wer dran ist, sagt die Antwort laut. Du tippst auf richtig oder falsch.',
+};
+const EFFECTS = {
+  top: 'Von oben aufdecken', bottom: 'Von unten aufdecken', left: 'Von links aufdecken', right: 'Von rechts aufdecken',
+  blur: 'Unscharf, wird klarer', none: 'Sofort ganz zeigen',
+};
+const SLOW = 60;
+const FAST = 5;
 
 const change = (fn, redraw = false) => (e) => {
   fn(e.target);
@@ -27,12 +39,57 @@ const change = (fn, redraw = false) => (e) => {
   if (redraw) draw();
 };
 
-const select = (props, value) =>
-  h('select', props, Object.entries(INPUT_NAMES).map(([key, name]) => h('option', { value: key, selected: key === value }, name)));
+const select = (props, value, hide = []) =>
+  h('select', props, Object.entries(INPUT_NAMES).filter(([key]) => !hide.includes(key)).map(([key, name]) => h('option', { value: key, selected: key === value }, name)));
+
+function pictureFields(q, k) {
+  const { content: c, settings: s } = q;
+  const pick = h('input.visually-hidden', {
+    id: `${k}-file`, type: 'file', accept: 'image/jpeg,image/png,image/webp,image/gif',
+    onchange: busy(async () => {
+      const file = pick.files[0];
+      if (!file) return;
+      toast('Bild wird hochgeladen …');
+      const first = !c.image;
+      c.image = await uploadImage(file);
+      // Bei noch leeren Antworten passt mündlich mit Buzzer am besten.
+      if (first && !c.solution && c.options.every((o) => !o)) {
+        c.kind = 'spoken';
+        if (s.input === 'all') s.input = 'buzzer';
+      }
+      dirty = true;
+      toast('Bild ist da.');
+      draw();
+    }),
+  });
+  const chooser = h('label.btn.small.file', pick, c.image ? 'Anderes Bild' : 'Bild hinzufügen');
+  if (!c.image) return chooser;
+  const speed = (seconds) => `${seconds} Sekunden bis zum ganzen Bild`;
+  const label = h('output', { id: `${k}-speed-text`, class: 'hint' }, speed(s.effect.seconds));
+  return h('div.picture-edit',
+    h('img.thumb', { src: `/api/images/${c.image.id}`, alt: 'Bild zur Frage' }),
+    h('div.picture-settings',
+      h('label', { for: `${k}-effect` }, 'Wie erscheint das Bild?'),
+      h('select', { id: `${k}-effect`, onchange: change((t) => { s.effect.type = t.value; }, true) },
+        Object.entries(EFFECTS).map(([key, name]) => h('option', { value: key, selected: key === s.effect.type }, name))),
+      s.effect.type !== 'none' && [
+        h('label', { for: `${k}-speed` }, 'Tempo'),
+        h('div.speed', h('span', 'langsam'),
+          h('input', {
+            id: `${k}-speed`, type: 'range', min: FAST, max: SLOW, step: 1, value: SLOW + FAST - s.effect.seconds,
+            'aria-describedby': `${k}-speed-text`,
+            oninput: change((t) => { s.effect.seconds = SLOW + FAST - t.valueAsNumber; label.textContent = speed(s.effect.seconds); }),
+          }),
+          h('span', 'schnell')),
+        label,
+      ],
+      h('div.actions', chooser,
+        h('button.btn.small.danger', { type: 'button', onclick: change(() => { delete c.image; }, true) }, 'Bild entfernen'))));
+}
 
 function answers(q, k) {
   const c = q.content;
-  if (c.kind === 'open') {
+  if (c.kind !== 'options') {
     return [
       h('label', { for: `${k}-solution` }, 'Lösung (sieht nur der Quizmaster, bis aufgelöst wird)'),
       h('input', { id: `${k}-solution`, value: c.solution, maxLength: 200, oninput: change((t) => { c.solution = t.value; }) }),
@@ -74,16 +131,21 @@ function questionCard(q, i) {
         }, 'Löschen'))),
     h('label', { for: `${k}-text` }, 'Frage'),
     h('textarea', { id: `${k}-text`, rows: 2, maxLength: 500, value: c.text, oninput: change((t) => { c.text = t.value; }) }),
+    pictureFields(q, k),
     h('div.fields',
       h('div', h('label', { for: `${k}-kind` }, 'Antwortform'),
-        h('select', { id: `${k}-kind`, onchange: change((t) => { c.kind = t.value; }, true) },
+        h('select', { id: `${k}-kind`, onchange: change((t) => {
+          c.kind = t.value;
+          if (c.kind === 'spoken' && s.input === 'all') s.input = 'buzzer';
+        }, true) },
           h('option', { value: 'options', selected: c.kind === 'options' }, 'Zur Auswahl'),
-          h('option', { value: 'open', selected: c.kind === 'open' }, 'Offen'))),
+          h('option', { value: 'open', selected: c.kind === 'open' }, 'Eintippen'),
+          h('option', { value: 'spoken', selected: c.kind === 'spoken' }, 'Mündlich'))),
       h('div', h('label', { for: `${k}-input` }, 'Wer antwortet'),
-        select({ id: `${k}-input`, onchange: change((t) => { s.input = t.value; }, true) }, s.input)),
+        select({ id: `${k}-input`, onchange: change((t) => { s.input = t.value; }, true) }, s.input, c.kind === 'spoken' ? ['all'] : [])),
       h('div', h('label', { for: `${k}-points` }, 'Punkte'),
         h('input', { id: `${k}-points`, type: 'number', min: 1, max: 100000, step: 1, value: s.points, inputMode: 'numeric', oninput: change((t) => { s.points = t.valueAsNumber; }) }))),
-    h('p.hint', HINTS[s.input]),
+    h('p.hint', c.kind === 'spoken' ? SPOKEN[s.input] : HINTS[s.input]),
     answers(q, k),
     s.input === 'all'
       ? h('label.check', h('input', { type: 'checkbox', id: `${k}-editable`, checked: s.editable, onchange: change((t) => { s.editable = t.checked; }) }), 'Spieler dürfen ihre Antwort noch ändern')
@@ -140,7 +202,10 @@ busy(async () => {
       mount(app, h('header.top', h('a.logo', { href: '/quizze' }, 'Quiztory')), h('section.card', h('h1', err.message), h('a.btn.primary', { href: '/quizze' }, 'Zu deinen Quizzen')));
       return;
     }
-    for (const q of quiz.content.questions) q.content = { options: ['', '', '', ''], correct: null, solution: '', ...q.content };
+    for (const q of quiz.content.questions) {
+      q.content = { options: ['', '', '', ''], correct: null, solution: '', ...q.content };
+      q.settings = { effect: { type: 'top', seconds: 20 }, ...q.settings };
+    }
   } else {
     quiz.content.questions.push(newQuestion());
   }

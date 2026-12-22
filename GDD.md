@@ -75,8 +75,8 @@ zurückgestellt (D023).
 
 Beispiele: Bildunschärfe, schrittweises Aufdecken, veränderte
 Audiotonhöhe, begrenzte Wiedergabedauer, manuelle Freigabe.
-Nicht jeder Effekt in jedem Modus. Relevant ab der Kachelwand.
-Zeitgesteuerte Freigabe ist Automatisierung und kommt später.
+Nicht jeder Effekt in jedem Modus. Bilder aufdecken und schärfer werden
+lassen gibt es seit v2 im Quiz (D037).
 
 ## 8. Eingabemethoden
 

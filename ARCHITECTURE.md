@@ -93,8 +93,9 @@ Zustandsprojektion):
 - Spieler sehen z. B. nicht die richtige Antwort und nicht die
   verdeckten Antworten anderer.
 - Der GM sieht zusätzlich die richtige Antwort und die Antworten.
-- Bei Bildeffekten (Kachelwand) nur serverseitig berechnete Stufen,
-  nie das Original vorab.
+- Bei Bildeffekten nur serverseitig berechnete Stufen, nie das Original
+  vorab. Umgesetzt in `app/server/media.js` und
+  `app/server/modes/quiz/reveal.js`.
 
 Da der Quizmaster nie mitspielt (D031), hat kein Spieler vorab Zugriff
 auf die Lösungen.
@@ -133,4 +134,7 @@ und Modi. Eine Sitzung bekommt beim Start einen Snapshot des Spiels
 
 Grenze: Es darf nur ein Prozess laufen, da der Zustand im Speicher liegt.
 
-Offen: Medienspeicherung, Migration bei Schema-Änderungen.
+Bilder liegen je in einem Ordner unter `data/images`; `sharp` verkleinert
+sie und berechnet die Stufen. SVG ist aus Sicherheitsgründen gesperrt.
+
+Offen: Audio, Migration bei Schema-Änderungen.

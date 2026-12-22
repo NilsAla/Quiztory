@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import sharp from 'sharp';
 import WebSocket from 'ws';
 import { config } from '../server/config.js';
 import { createApp } from '../server/app.js';
@@ -36,11 +37,14 @@ function browser(ctx) {
   return {
     async req(method, url, data, headers = {}) {
       const res = await fetch(`http://${ctx.host}${url}`, {
-        method, headers: { cookie: cookie(), ...(data !== undefined && { 'content-type': 'application/json' }), ...headers },
-        body: data === undefined ? undefined : JSON.stringify(data),
+        method, headers: { cookie: cookie(), ...(data !== undefined && { 'content-type': Buffer.isBuffer(data) ? 'image/png' : 'application/json' }), ...headers },
+        body: data === undefined || Buffer.isBuffer(data) ? data : JSON.stringify(data),
       });
       for (const c of res.headers.getSetCookie()) { const [k, v] = c.split(';')[0].split('='); jar.set(k, v); }
-      return { status: res.status, body: await res.json().catch(() => null) };
+      const buffer = Buffer.from(await res.arrayBuffer());
+      let body = null;
+      try { body = JSON.parse(buffer); } catch { /* Bild oder HTML */ }
+      return { status: res.status, body, buffer };
     },
     async socket(code, gm = false, headers = {}) {
       const ws = new WebSocket(`ws://${ctx.host}/ws?code=${code}${gm ? '&as=gm' : ''}`, { headers: { cookie: cookie(), ...headers } });
@@ -229,4 +233,63 @@ test('Neues Passwort meldet alte Logins ab', async (t) => {
 test('Leaderboard: Punktgleiche teilen sich den Platz', () => {
   const p = ['a', 'b', 'c'].map((id) => ({ id, name: id }));
   assert.deepEqual(leaderboard(p, { a: 5, b: 9, c: 9 }).map((r) => r.rank), [1, 1, 3]);
+});
+
+test('Bilder: Upload, Streifen von jeder Seite, Unschärfe, kein Vorab-Zugriff', async (t) => {
+  const ctx = await setup(t);
+  const nils = browser(ctx); const eva = browser(ctx);
+  await nils.req('POST', '/api/login', { name: 'nils', password: secret('nils') });
+  await eva.req('POST', '/api/login', { name: 'eva', password: secret('eva') });
+  // Links oben rot, rechts oben grün, links unten blau, rechts unten weiß
+  const half = (color, left, top) => ({ input: { create: { width: 240, height: 240, channels: 3, background: color } }, left, top });
+  const png = await sharp({ create: { width: 480, height: 480, channels: 3, background: '#ffffff' } })
+    .composite([half('#ff0000', 0, 0), half('#00ff00', 240, 0), half('#0000ff', 0, 240)]).png().toBuffer();
+  assert.equal((await browser(ctx).req('POST', '/api/images', png)).status, 401);
+  assert.equal((await nils.req('POST', '/api/images', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))).status, 400);
+  const { body: image } = await nils.req('POST', '/api/images', png);
+  assert.deepEqual([image.width, image.height], [480, 480]);
+  assert.equal((await eva.req('GET', `/api/images/${image.id}`)).status, 404);
+
+  const q = (type) => ({ content: { kind: 'spoken', text: 'Was?', solution: 'X', image: { id: image.id } }, settings: { input: 'buzzer', points: 10, effect: { type, seconds: 60 } } });
+  assert.match((await eva.req('POST', '/api/quizzes', { title: 'Klau', content: { questions: [q('top')] } })).body.error, /Bild/);
+
+  const expected = { top: [480, 20], bottom: [480, 20], left: [20, 480], right: [20, 480], blur: null };
+  for (const [type, size] of Object.entries(expected)) {
+    const quiz = await nils.req('POST', '/api/quizzes', { title: type, content: { questions: [q(type)] } });
+    const { code } = (await nils.req('POST', '/api/rounds', { quizId: quiz.body.id })).body;
+    const host = await nils.socket(code, true);
+    const anna = await joinAs(ctx, code, 'Anna');
+    host.send('start');
+    await anna.ws.until((s) => s.state?.game);
+    assert.ok(!anna.ws.raw.includes(image.id) && !anna.ws.raw.includes('"X"'), type);
+    const url = `/api/play/${code}/image/0`;
+    const first = await anna.b.req('GET', `${url}/0`);
+    assert.equal(first.status, 200, type);
+    const { width, height } = await sharp(first.buffer).metadata();
+    if (size) assert.deepEqual([width, height], size, type);
+    else {
+      // Kurz links der Farbkante: scharf wäre reines Rot, unscharf mischt sich Grün hinein.
+      const [r, g] = await sharp(first.buffer).resize(480, 480).extract({ left: 230, top: 100, width: 1, height: 1 }).raw().toBuffer();
+      assert.ok(r < 200 && g > 60, `zu scharf: ${r}, ${g}`);
+    }
+    if (type === 'bottom') assert.ok((await sharp(first.buffer).extract({ left: 40, top: 5, width: 50, height: 5 }).stats()).channels[2].mean > 200);
+    assert.equal((await anna.b.req('GET', `${url}/23`)).status, 404, type);
+    assert.equal((await anna.b.req('GET', `${url}/23?gm`)).status, 404, type);
+    assert.equal((await browser(ctx).req('GET', `${url}/0`)).status, 404, type);
+    assert.equal((await nils.req('GET', `${url}/23?gm`)).status, 200, type);
+    host.close(); anna.ws.close();
+  }
+});
+
+test('Bilder: Unbenutzte werden erst nach einem Tag gelöscht', async (t) => {
+  const ctx = await setup(t);
+  const { gm } = await hostRound(ctx, [question('all')]);
+  const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: 'red' } }).png().toBuffer();
+  const [fresh, old, used] = await Promise.all([1, 2, 3].map(async () => (await gm.req('POST', '/api/images', png)).body.id));
+  const q = question('all', { effect: { type: 'blur', seconds: 10 } }); q.content.image = { id: used };
+  assert.equal((await gm.req('POST', '/api/quizzes', { title: 'Bild', content: { questions: [q] } })).status, 200);
+  const past = new Date(Date.now() - 48 * 3_600_000);
+  for (const id of [old, used]) fs.utimesSync(path.join(ctx.dataDir, 'images', id), past, past);
+  await ctx.app.close(); await ctx.boot();
+  assert.deepEqual(fs.readdirSync(path.join(ctx.dataDir, 'images')).sort(), [fresh, used].sort());
 });

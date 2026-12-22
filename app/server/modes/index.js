@@ -2,14 +2,17 @@
 //
 // Ein Modus stellt bereit:
 //   manifest                     Name und Fähigkeiten
-//   validate(input) -> content   prüft und bereinigt den Quizinhalt
+//   validate(input, { findImage }) -> content   prüft und bereinigt den Quizinhalt
 //   start(content, ctx) -> game  Anfangszustand
 //   act(game, content, ctx, actor, action)   ändert den Zustand oder wirft UserError
 //   deadline(game) -> ms|null    Zeitpunkt des nächsten Timers
 //   expire(game, content, ctx)   Timer ist abgelaufen
-//   recover(game)                nach einem Serverneustart aufräumen
+//   sync(game, content, ctx)     Quizmaster ist gekommen oder gegangen
+//   finishing(game, content, playerId)       darf trotz Pause noch antworten
+//   image(game, content, viewer, index, stage)   erlaubtes Bild oder null
+//   recover(game, content)       nach einem Serverneustart aufräumen
 //   view(game, content, ctx, viewer)         nur, was der Betrachter sehen darf
-// ctx = { players: [{id, name, online}], now }
+// ctx = { players: [{id, name, online}], gmOnline, now }
 import { quizMode } from './quiz/index.js';
 
 export const modes = { quiz: quizMode };

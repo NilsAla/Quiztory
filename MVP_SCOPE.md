@@ -48,7 +48,7 @@ Details: QUIZ_MODE.md
 - Timer außer beim Buzzer, automatisches Beenden von Phasen
 - Vollständige Automatisierung
 - Kachelwand und weitere Modi (Kachelwand folgt direkt danach)
-- Bilder, Audio, Video und Effekte
+- Bilder, Audio, Video und Effekte (Bilder sind seit v2 dabei, D037)
 - Skripte oder Generatoren für Fragen
 - Spielform mit mitspielendem GM
 - Mehr als 4 Spieler

@@ -73,12 +73,16 @@ zeigen. Node.js ab Version 20 und Caddy müssen installiert sein.
        sudo systemctl enable --now quiztory
        sudo systemctl reload caddy
 
-Update: Code aktualisieren, `sudo npm ci --omit=dev`, dann
-`sudo systemctl restart quiztory`. Laufende Runden gehen danach weiter.
+Update (laufende Runden gehen danach weiter):
+
+    cd /opt/quiztory && sudo git pull
+    cd app && sudo npm ci --omit=dev
+    sudo systemctl restart quiztory
 
 Mit nginx statt Caddy müssen `Host`, `X-Forwarded-For`,
 `X-Forwarded-Proto` und die WebSocket-Header (`Upgrade`, `Connection`)
-weitergereicht werden.
+weitergereicht werden. Bilder verkleinert der Browser vor dem Hochladen auf
+unter 1 MB, die Standardgrenze von nginx reicht also.
 
 ## Einstellungen (Umgebungsvariablen)
 
@@ -95,7 +99,7 @@ Spielwerte wie Spielerzahl und Buzzer-Zeit stehen in `server/config.js`.
 ## Daten
 
 Im Datenordner liegen `users.json` (Passwörter nur als Hash), `secret`,
-`quizzes/` und `rounds/`. Für ein Backup reicht eine Kopie des Ordners. Er
+`quizzes/`, `rounds/` und `images/`. Für ein Backup reicht eine Kopie des Ordners. Er
 gehört nicht ins Git-Repo. Es darf nur ein Serverprozess gleichzeitig laufen.
 
 ## Aufbau
@@ -104,7 +108,9 @@ gehört nicht ins Git-Repo. Es darf nur ein Serverprozess gleichzeitig laufen.
 - `server/rounds.js`: Lobby, Verbindungen, Speichern, Timer; kennt keine
   Spielregeln
 - `server/modes/index.js`: Register der Spielmodi samt Schnittstelle
-- `server/modes/quiz/`: Quiz-Modus, je Antwortart eine Datei in `inputs/`
+- `server/modes/quiz/`: Quiz-Modus, je Antwortart eine Datei in `inputs/`,
+  Aufdecken in `reveal.js`
+- `server/media.js`: Bilder annehmen und Aufdeckstufen berechnen
 - `public/`: Oberfläche ohne Build-Schritt
 
 Tests: `npm test`

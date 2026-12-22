@@ -10,7 +10,7 @@ export const turns = {
   },
 
   player(game, q, ctx, playerId, action) {
-    if (action.type !== 'answer') throw new UserError('Das geht gerade nicht.');
+    if (action.type !== 'answer' || q.content.kind === 'spoken') throw new UserError('Das geht gerade nicht.');
     if (game.turn?.playerId !== playerId || game.turn.answer !== null) throw new UserError('Du bist gerade nicht dran.');
     const value = parseAnswer(q, action.value);
     if (q.content.kind === 'open') game.turn.answer = value;
@@ -18,7 +18,7 @@ export const turns = {
   },
 
   judge(game, q, ctx, action) {
-    if (!game.turn || game.turn.answer === null) throw new UserError('Hier gibt es nichts zu bewerten.');
+    if (!game.turn || (game.turn.answer === null && q.content.kind !== 'spoken')) throw new UserError('Hier gibt es nichts zu bewerten.');
     settle(game, q, ctx, game.turn.answer, action.correct === true);
   },
 

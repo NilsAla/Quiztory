@@ -5,7 +5,7 @@ import { quizMode as mode } from '../server/modes/quiz/index.js';
 const gm = { role: 'gm' };
 const P = (id) => ({ role: 'player', playerId: id });
 const ctx = (ids = ['a', 'b', 'c'], now = 1000, offline = []) => ({
-  now, players: ids.map((id) => ({ id, name: id, online: !offline.includes(id) })),
+  now, gmOnline: true, players: ids.map((id) => ({ id, name: id, online: !offline.includes(id) })),
 });
 const options = (settings) => ({
   content: { kind: 'options', text: 'Hauptstadt?', options: ['Rom', 'Paris', 'Oslo', 'Bern'], correct: 1 },
@@ -78,7 +78,7 @@ test('Buzzer: Zeit abgelaufen gibt frei, alle verbraucht beendet die Frage', () 
   act(g, c, x, P('a'), 'buzz');
   assert.throws(() => act(g, c, ctx(['a', 'b'], 9000), P('a'), 'answer', { value: 1 }), /Zeit ist um/);
   assert.equal(mode.deadline(g, c), 1000 + 3000 + 400);
-  mode.expire(g, c, x);
+  mode.expire(g, c, ctx(['a', 'b'], 4400));
   assert.equal(g.phase, 'question'); assert.equal(g.buzz, null); assert.equal(g.scores.a, 0);
   act(g, c, x, P('b'), 'buzz'); act(g, c, x, P('b'), 'answer', { value: 3 });
   assert.equal(g.phase, 'reveal');
@@ -144,4 +144,64 @@ test('Prüfung lehnt kaputte Quizze ab', () => {
   assert.throws(() => quiz({ ...options({ input: 'all' }), content: { kind: 'options', text: 'x', options: ['a', 'A'], correct: 0 } }), /doppelt/);
   assert.throws(() => quiz(options({ input: 'hack' })), /Antwortart/);
   assert.throws(() => quiz(options({ input: 'all', points: -5 })), /Punkte/);
+});
+
+const IMG = { id: '11111111-1111-4111-8111-111111111111', width: 800, height: 600 };
+const pictureQuiz = (type = 'top', extra = {}) => mode.validate({ questions: [{
+  content: { kind: 'spoken', text: 'Was ist das?', solution: 'Turm', image: { id: IMG.id } },
+  settings: { input: 'buzzer', points: 100, effect: { type, seconds: 23 }, ...extra },
+}] }, { findImage: (id) => (id === IMG.id ? IMG : null) });
+const at = (now, gmOnline = true) => ({ ...ctx(['a', 'b'], now), gmOnline });
+
+test('Bild: deckt Schritt für Schritt auf, hält beim Buzzern an und läuft danach weiter', () => {
+  const c = pictureQuiz(); const g = mode.start(c, at(0)); // 23 s, 24 Stufen: jede Sekunde eine
+  assert.equal(mode.view(g, c, at(0), P('a')).image.stage, 0);
+  assert.equal(mode.deadline(g, c), 1000);
+  mode.expire(g, c, at(1000));
+  mode.expire(g, c, at(2000));
+  assert.equal(mode.view(g, c, at(2000), P('a')).image.stage, 2);
+  act(g, c, at(2500), P('a'), 'buzz');
+  assert.equal(mode.deadline(g, c), null); // mündlich: kein Timer, Bild steht
+  act(g, c, at(60_000), gm, 'judge', { correct: false });
+  assert.equal(mode.view(g, c, at(60_000), P('a')).image.stage, 2);
+  assert.equal(mode.deadline(g, c), 60_500);
+  act(g, c, at(60_100), P('b'), 'buzz');
+  act(g, c, at(61_000), gm, 'judge', { correct: true });
+  assert.equal(g.scores.b, 100);
+  assert.equal(mode.view(g, c, at(61_000), P('a')).image.stage, 23); // aufgelöst: ganzes Bild
+});
+
+test('Bild: Spieler bekommen nur schon erlaubte Stufen', () => {
+  const c = pictureQuiz('blur'); const g = mode.start(c, at(0));
+  assert.equal(mode.image(g, c, P('a'), 0, 0).stage, 0);
+  assert.equal(mode.image(g, c, P('a'), 0, 1), null);
+  assert.equal(mode.image(g, c, P('a'), 1, 0), null);
+  assert.equal(mode.image(g, c, gm, 0, 23).stage, 23);
+});
+
+test('Bild: ohne Quizmaster und nach Neustart steht das Aufdecken still', () => {
+  const c = pictureQuiz('left'); const g = mode.start(c, at(0));
+  mode.sync(g, c, at(3000, false));
+  assert.equal(mode.deadline(g, c), null);
+  mode.recover(g, c);
+  mode.sync(g, c, at(99_000));
+  assert.equal(mode.view(g, c, at(99_000), P('a')).image.stage, 3);
+});
+
+test('Mündlich: Spieler können nichts eintippen, geht nicht mit "alle gleichzeitig"', () => {
+  const c = pictureQuiz(); const g = mode.start(c, at(0));
+  act(g, c, at(1), P('a'), 'buzz');
+  assert.throws(() => act(g, c, at(2), P('a'), 'answer', { value: 'Turm' }));
+  assert.throws(() => pictureQuiz('top', { input: 'all' }), /Mündlich/);
+  assert.throws(() => pictureQuiz('hack'), /Bildeffekt/);
+  assert.throws(() => pictureQuiz('top', { effect: { type: 'top', seconds: 1 } }), /Sekunden/);
+  assert.equal(pictureQuiz('none').questions[0].settings.effect.type, 'none');
+});
+
+test('Mündlich reihum: Quizmaster bewertet die Person, die dran ist', () => {
+  const c = pictureQuiz('top', { input: 'turns' }); const g = mode.start(c, at(0));
+  act(g, c, at(1), gm, 'judge', { correct: false });
+  assert.equal(g.turn.playerId, 'b');
+  act(g, c, at(2), gm, 'judge', { correct: true });
+  assert.equal(g.scores.b, 100);
 });

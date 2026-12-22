@@ -24,21 +24,20 @@ Bilderrätsel, Audio-Quiz, Party-/Eliminierungsspiele.
 
 ## Ebene 2 – Inhalt
 
-Quiz v1.0: Fragetext und Antworten, nur Text [Annahme]. Der Fragetyp
-(feste Optionen oder offen) wird pro Frage festgelegt (D024).
+Quiz v1.0: Fragetext und Antworten, seit v2 auch ein Bild (D037). Der
+Fragetyp (feste Optionen, eintippen oder mündlich) wird pro Frage festgelegt (D024).
 
-Später: Bilder, Audio, Videos, Hinweise, Erklärungen, Kategorien.
+Später: Audio, Videos, Hinweise, Erklärungen, Kategorien.
 Inhalte werden manuell erstellt (D023).
 
 ## Ebene 2.1 – Inhalt bearbeiten und anpassen
 
-Optionale Effekte (relevant ab Kachelwand):
-- Bild: unscharf, schrittweise aufdecken, Stufen
+Optionale Effekte:
+- Bild (umgesetzt, D037): unscharf, aufdecken von oben, unten, links oder
+  rechts, Tempo einstellbar
 - Audio: Tonhöhe, Dauer, Abschnitte
-- Freigabe: durch den GM ausgelöst. Zeitgesteuerte Freigabe ist
-  Automatisierung und später.
-
-Im Quiz v1.0 nicht verfügbar.
+- Bilder decken sich zeitgesteuert auf. Weitere Automatisierung kommt
+  später.
 
 ## Ebene 3 – Eingabe
 
@@ -73,7 +72,7 @@ bestimmt, wer die Punkte bekommt, ändert aber den Wert nicht.
 
 Beispiel 2: Das Beenden einer Antwortphase ist in v1.0 eine
 GM-Aktion. Ein Zeitlimit wäre später eine Regel, die ein System-Timer
-ausführt. In v1.0 hat nur der Buzzer einen Timer (D026, D029). Beim verdeckten
+ausführt. Zeitgesteuert sind nur Buzzer und Bilder (D026, D029, D037). Beim verdeckten
 Antworten sieht der GM nur einen Hinweis "alle haben geantwortet".
 
 ## Abhängigkeiten

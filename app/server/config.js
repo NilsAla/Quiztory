@@ -18,6 +18,9 @@ export const config = {
   loginDays: 30,
   pingMs: 10_000,
   bodyLimit: 512 * 1024,
+  imageLimit: 12 * 1024 * 1024,
+
+  reveal: { stages: 24 }, // Schritte beim Aufdecken eines Bildes
 
   buzzer: {
     optionsMs: 3_000, // Antwort antippen

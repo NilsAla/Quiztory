@@ -4,20 +4,24 @@ import { modes } from './modes/index.js';
 
 export const SCHEMA = 1;
 
-export function quizService(store) {
+export function quizService(store, media) {
   const own = (id, owner) => {
     const quiz = store.get(id);
     if (!quiz || quiz.owner !== owner) throw new UserError('Dieses Quiz gibt es nicht.', 404);
     return quiz;
   };
 
-  const clean = (raw) => {
+  const clean = (raw, owner) => {
+    const findImage = (id) => {
+      const image = media.info(id);
+      return image?.owner === owner ? image : null;
+    };
     const title = typeof raw?.title === 'string' ? raw.title.trim() : '';
     if (!title) throw new UserError('Gib dem Quiz einen Namen.');
     if (title.length > 80) throw new UserError('Der Name ist zu lang (höchstens 80 Zeichen).');
     const mode = raw.mode ?? 'quiz';
     if (!Object.hasOwn(modes, mode)) throw new UserError('Diesen Spielmodus gibt es nicht.');
-    return { title, mode, content: modes[mode].validate(raw.content) };
+    return { title, mode, content: modes[mode].validate(raw.content, { findImage }) };
   };
 
   return {
@@ -28,12 +32,12 @@ export function quizService(store) {
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .map((q) => ({ id: q.id, title: q.title, mode: q.mode, updatedAt: q.updatedAt, questions: q.content.questions.length })),
     create(owner, raw) {
-      const quiz = { schema: SCHEMA, id: randomUUID(), owner, ...clean(raw), updatedAt: Date.now() };
+      const quiz = { schema: SCHEMA, id: randomUUID(), owner, ...clean(raw, owner), updatedAt: Date.now() };
       store.save(quiz);
       return quiz;
     },
     update(id, owner, raw) {
-      const quiz = { ...own(id, owner), ...clean(raw), updatedAt: Date.now() };
+      const quiz = { ...own(id, owner), ...clean(raw, owner), updatedAt: Date.now() };
       store.save(quiz);
       return quiz;
     },

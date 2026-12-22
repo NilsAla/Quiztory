@@ -59,6 +59,8 @@ Maximal 4 Spieler plus GM in v1.0.
      Optional Punktabzug.
    - Reihum: Person an der Reihe antwortet; bei Fehler bekommt die
      nächste dieselbe Frage, bis alle dran waren.
+   - Mündlich (Buzzer oder Reihum): Person sagt die Antwort, GM tippt auf
+     richtig oder falsch. Ein Bild hält solange an (D037, D038).
 3. GM bewertet bei offenen Antworten und vergibt Punkte.
 4. GM löst "Nächste Frage" aus.
 Details: QUIZ_MODE.md.

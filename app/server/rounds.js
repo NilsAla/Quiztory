@@ -21,6 +21,7 @@ export function roundService({ store, quizzes, config }) {
   const gmOnline = (round) => [...peers(round)].some((c) => c.role === 'gm');
   const context = (round) => ({
     now: Date.now(),
+    gmOnline: gmOnline(round),
     players: round.players.map((p) => ({
       id: p.id, name: p.name, online: [...peers(round)].some((c) => c.playerId === p.id),
     })),
@@ -88,6 +89,16 @@ export function roundService({ store, quizzes, config }) {
     }
     schedule(round);
     broadcast(round);
+  }
+
+  /** Kommt oder geht der Quizmaster, hält das Spiel an oder läuft weiter. */
+  function presence(round, conn) {
+    if (conn.role === 'gm' && round.status === 'running') {
+      modes[round.mode].sync(round.game, round.content, context(round));
+      changed(round);
+    } else {
+      broadcast(round);
+    }
   }
 
   function disconnectPlayer(round, playerId) {
@@ -160,6 +171,10 @@ export function roundService({ store, quizzes, config }) {
 
     playerByToken,
 
+    image(round, viewer, index, stage) {
+      return round.status === 'running' ? modes[round.mode].image(round.game, round.content, viewer, index, stage) : null;
+    },
+
     /** Beitreten oder mit demselben Namen zurückkehren. Gibt das neue Token zurück. */
     join(round, rawName) {
       const name = String(rawName ?? '').replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim();
@@ -185,12 +200,12 @@ export function roundService({ store, quizzes, config }) {
     connect(round, conn) {
       if (!connections.has(round.id)) connections.set(round.id, new Set());
       connections.get(round.id).add(conn);
-      broadcast(round);
+      presence(round, conn);
     },
 
     disconnect(round, conn) {
       connections.get(round.id)?.delete(conn);
-      if (rounds.has(round.id)) broadcast(round);
+      if (rounds.has(round.id)) presence(round, conn);
     },
 
     act(round, conn, action) {
@@ -201,7 +216,7 @@ export function roundService({ store, quizzes, config }) {
       const mode = modes[round.mode];
       if (conn.role === 'player' && !gmOnline(round)) {
         // Wer schon gebuzzert hat, darf seine Zeit noch nutzen.
-        const midAnswer = action.type === 'answer' && mode.deadline(round.game, round.content) !== null;
+        const midAnswer = action.type === 'answer' && mode.finishing(round.game, round.content, conn.playerId);
         if (!midAnswer) throw new UserError('Pause: Der Quizmaster ist gerade weg.');
       }
       mode.act(round.game, round.content, context(round), conn, action);

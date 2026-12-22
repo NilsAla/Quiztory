@@ -35,10 +35,17 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 - [ ] Datenschutz und Impressum klären
 - [ ] Testabend mit echten Handys, danach Annahmen bestätigen
 
-## Nach v1.0
+## v2 – Mehr Abwechslung in den Fragen
+
+- [x] Bilder mit Aufdecken von vier Seiten und Unschärfe (D037)
+- [x] Mündliche Antwort (D038)
+- [ ] [Vorschlag] Lieder und Geräusche
+- [ ] [Vorschlag] Schätzfragen
+- [ ] [Vorschlag] Mehr als 4 Spieler testen
+
+## Danach
 
 - [ ] Kachelwand (zweiter Modus, erste Probe der Modularität)
-- [ ] Medienpipeline und Effekte
 - [ ] Automatisierung inkl. Timer und automatisches Beenden
 - [ ] Gemischte manuelle und automatische Steuerung
 - [ ] Spielform mit mitspielendem GM

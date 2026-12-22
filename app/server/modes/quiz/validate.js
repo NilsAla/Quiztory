@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { UserError } from '../../errors.js';
 
-export const LIMITS = { questions: 200, text: 500, answer: 200, minOptions: 2, maxOptions: 6, points: 100_000 };
-const KINDS = ['options', 'open'];
+export const LIMITS = { questions: 200, text: 500, answer: 200, minOptions: 2, maxOptions: 6, points: 100_000, minSeconds: 5, maxSeconds: 60 };
+// spoken: Antwort wird gesagt, der Quizmaster entscheidet.
+const KINDS = ['options', 'open', 'spoken'];
+const EFFECTS = ['none', 'top', 'bottom', 'left', 'right', 'blur'];
 export const INPUTS = ['all', 'buzzer', 'turns'];
 
 function text(value, max, label) {
@@ -17,7 +19,7 @@ function oneOf(value, allowed, label) {
   return value;
 }
 
-function question(raw, i) {
+function question(raw, i, findImage) {
   const q = raw && typeof raw === 'object' ? raw : {};
   const c = q.content || {};
   const s = q.settings || {};
@@ -42,10 +44,26 @@ function question(raw, i) {
     content.solution = text(c.solution, LIMITS.answer, `${label}Lösung`);
   }
 
+  let effect;
+  if (c.image) {
+    const image = findImage(c.image.id);
+    if (!image) throw new UserError(`${label}Das Bild gibt es nicht mehr. Lade es neu hoch.`);
+    content.image = { id: image.id, width: image.width, height: image.height };
+    const type = oneOf(s.effect?.type ?? 'none', EFFECTS, `${label}Bildeffekt`);
+    const seconds = type === 'none' ? 20 : s.effect.seconds;
+    if (!Number.isInteger(seconds) || seconds < LIMITS.minSeconds || seconds > LIMITS.maxSeconds) {
+      throw new UserError(`${label}Das Aufdecken dauert ${LIMITS.minSeconds} bis ${LIMITS.maxSeconds} Sekunden.`);
+    }
+    effect = { type, seconds };
+  }
+
   if (!Number.isInteger(s.points) || s.points < 1 || s.points > LIMITS.points) {
     throw new UserError(`${label}Punkte müssen zwischen 1 und ${LIMITS.points} liegen.`);
   }
   const input = oneOf(s.input, INPUTS, `${label}Antwortart`);
+  if (kind === 'spoken' && input === 'all') {
+    throw new UserError(`${label}Mündlich geht nur mit Buzzer oder Reihum.`);
+  }
   return {
     id: typeof q.id === 'string' && /^[\w-]{1,40}$/.test(q.id) ? q.id : randomUUID(),
     content,
@@ -54,16 +72,17 @@ function question(raw, i) {
       points: s.points,
       penalty: input !== 'all' && s.penalty === true,
       editable: input === 'all' && s.editable === true,
+      ...(effect && { effect }),
     },
   };
 }
 
-export function validate(raw) {
+export function validate(raw, { findImage = () => null } = {}) {
   const questions = Array.isArray(raw?.questions) ? raw.questions : [];
   if (!questions.length) throw new UserError('Das Quiz braucht mindestens eine Frage.');
   if (questions.length > LIMITS.questions) throw new UserError(`Höchstens ${LIMITS.questions} Fragen sind möglich.`);
   return {
     defaultInput: INPUTS.includes(raw.defaultInput) ? raw.defaultInput : 'all',
-    questions: questions.map(question),
+    questions: questions.map((q, i) => question(q, i, findImage)),
   };
 }
