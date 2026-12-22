@@ -317,6 +317,28 @@ test('Song: spielt pro Klick ein Stück, hält beim Buzzern an und macht dort we
   assert.equal(g.scores.b, 100); assert.equal(g.phase, 'reveal');
 });
 
+test('Song: immer von vorne, jedes Mal ein Stück länger', () => {
+  const c = songQuiz({ fromStart: true }); const g = mode.start(c, at(0));
+  const clip = () => [g.song.from, g.song.to];
+  const nextOf = (t) => mode.view(g, c, at(t), gm).song.next;
+  act(g, c, at(0), gm, 'play'); assert.deepEqual(clip(), [0, 5000]);
+  mode.expire(g, c, at(LEAD + 5000));
+  assert.deepEqual(nextOf(6000), { from: 0, lengthMs: 10_000 });
+
+  act(g, c, at(10_000), gm, 'play'); assert.deepEqual(clip(), [0, 10_000]);
+  act(g, c, at(10_000 + LEAD + 2000), P('a'), 'buzz'); // unterbrochen, noch keine 10 Sekunden gehört
+  assert.equal(g.song.position, 5000);
+  act(g, c, at(14_000), gm, 'judge', { correct: false });
+  act(g, c, at(20_000), gm, 'play'); assert.deepEqual(clip(), [0, 10_000]);
+  mode.expire(g, c, at(20_000 + LEAD + 10_000));
+
+  for (const t of [40_000, 60_000]) { // der Song ist nur 12 Sekunden lang
+    act(g, c, at(t), gm, 'play'); assert.deepEqual(clip(), [0, 12_000]);
+    mode.expire(g, c, at(t + LEAD + 12_000));
+  }
+  assert.equal(songQuiz().questions[0].settings.fromStart, false);
+});
+
 test('Song: Minuspunkte nur, wenn eingestellt', () => {
   const c = songQuiz({ penalty: true }); const g = mode.start(c, at(0));
   act(g, c, at(0), gm, 'play'); act(g, c, at(1000), P('a'), 'buzz');

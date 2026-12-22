@@ -11,22 +11,39 @@ export function quizService(store, { media, songs }) {
     return quiz;
   };
 
-  const clean = (raw, owner) => {
+  const mayEdit = (quiz, user) => quiz.owner === user || Boolean(quiz.public && quiz.editable);
+  const editable = (id, user) => {
+    const quiz = store.get(id);
+    if (!quiz || !mayEdit(quiz, user)) throw new UserError('Dieses Quiz gibt es nicht, oder du darfst es nicht bearbeiten.', 404);
+    return quiz;
+  };
+  const mediaIn = (quiz) => modes[quiz.mode].media(quiz.content);
+  const seen = (quiz, user) => ({ ...quiz, mine: quiz.owner === user });
+
+  /** Erlaubt sind eigene Dateien und solche, die schon im Quiz stecken, egal von wem. */
+  const clean = (raw, user, before = null) => {
+    const used = before ? mediaIn(before) : [];
     const find = (from) => (id) => {
       const found = from.info(id);
-      return found?.owner === owner ? found : null;
+      return found && (found.owner === user || used.includes(id)) ? found : null;
     };
     const title = typeof raw?.title === 'string' ? raw.title.trim() : '';
     if (!title) throw new UserError('Gib dem Quiz einen Namen.');
     if (title.length > 80) throw new UserError('Der Name ist zu lang (höchstens 80 Zeichen).');
     const mode = raw.mode ?? 'quiz';
     if (!Object.hasOwn(modes, mode)) throw new UserError('Diesen Spielmodus gibt es nicht.');
-    return { title, mode, public: raw.public === true, content: modes[mode].validate(raw.content, { findImage: find(media), findSong: find(songs) }) };
+    // Wer es sehen und bearbeiten darf, entscheidet nur der Besitzer.
+    const access = before && before.owner !== user
+      ? { public: before.public, editable: before.editable }
+      : { public: raw.public === true, editable: raw.public === true && raw.editable === true };
+    return { title, mode, ...access, content: modes[mode].validate(raw.content, { findImage: find(media), findSong: find(songs) }) };
   };
 
   return {
-    get: own,
-    /** Eigene und öffentliche Quizze darf man spielen, bearbeiten nur die eigenen. */
+    get: (id, user) => seen(editable(id, user), user),
+    /** Darf dieser Account die Datei sehen, weil sie in einem Quiz steckt, das er bearbeiten darf? */
+    shares: (user, mediaId) => store.all().some((q) => mayEdit(q, user) && mediaIn(q).includes(mediaId)),
+    /** Eigene und öffentliche Quizze darf man spielen. */
     playable(id, user) {
       const quiz = store.get(id);
       return quiz && (quiz.owner === user || quiz.public) ? quiz : null;
@@ -34,19 +51,24 @@ export function quizService(store, { media, songs }) {
     list: (user) =>
       store.all().filter((q) => q.owner === user || q.public)
         .sort((a, b) => b.updatedAt - a.updatedAt)
-        .map((q) => ({ id: q.id, title: q.title,
+        .map((q) => ({
           id: q.id, title: q.title, mode: q.mode, updatedAt: q.updatedAt, questions: q.content.questions.length,
-          public: q.public === true, mine: q.owner === user, owner: q.owner,
+          public: q.public === true, editable: q.editable === true, mine: q.owner === user, owner: q.owner,
         })),
     create(owner, raw) {
       const quiz = { schema: SCHEMA, id: randomUUID(), owner, ...clean(raw, owner), updatedAt: Date.now() };
       store.save(quiz);
-      return quiz;
+      return seen(quiz, owner);
     },
-    update(id, owner, raw) {
-      const quiz = { ...own(id, owner), ...clean(raw, owner), updatedAt: Date.now() };
+    /** updatedAt ist der Stand, auf dem die Änderung beruht. So überschreibt niemand versehentlich andere. */
+    update(id, user, raw) {
+      const before = editable(id, user);
+      if (raw?.updatedAt !== undefined && raw.updatedAt !== before.updatedAt) {
+        throw new UserError('Dieses Quiz wurde inzwischen woanders geändert.', 409);
+      }
+      const quiz = { ...before, ...clean(raw, user, before), updatedAt: Math.max(Date.now(), before.updatedAt + 1) };
       store.save(quiz);
-      return quiz;
+      return seen(quiz, user);
     },
     remove(id, owner) {
       own(id, owner);

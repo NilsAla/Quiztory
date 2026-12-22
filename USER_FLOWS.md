@@ -26,7 +26,7 @@ Reihenfolge innerhalb des Editors kann je nach Modus abweichen.
 
 ## 4. Spiel bearbeiten
 
-Nur Ersteller oder Admin. Ob eine laufende Sitzung betroffen ist:
+Nur Ersteller oder Admin, andere nur mit Freigabe (D051). Ob eine laufende Sitzung betroffen ist:
 Nein, die Runde nutzt eine Kopie [Annahme].
 
 ## 5. Sitzung starten

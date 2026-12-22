@@ -3,37 +3,54 @@
 import { h } from './common.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-let current = null; // { key, el, stage }
+const TRIES = 5;
+let current = null; // { key, el, shown, want, loading }
 
 export function picture(code, game, { gm = false } = {}) {
   const image = game.image;
   if (!image) { current = null; return null; }
   const key = `${game.index}-${image.version}-${image.effect}`;
-  if (current?.key !== key || image.stage < current.stage) {
+  const stage = gm ? image.last : image.stage;
+  if (current?.key !== key || stage < current.want.stage) {
     const el = h('div.picture', { role: 'img', 'aria-label': 'Bild zur Frage' });
     el.style.setProperty('--ratio', image.width / image.height);
-    current = { key, el, stage: -1 };
+    current = { key, el, shown: -1, want: null, loading: false };
   }
-  const stage = gm ? image.last : image.stage;
-  if (stage !== current.stage) load(current, code, game.index, image, stage, gm);
+  current.want = { ...image, stage, url: `/api/play/${encodeURIComponent(code)}/image/${game.index}/${stage}?v=${image.version}-${image.effect}${gm ? '&gm' : ''}` };
+  if (!current.loading) follow(current, gm);
   return current.el;
 }
 
-async function load(view, code, index, image, stage, gm) {
-  const before = view.stage;
-  view.stage = stage;
-  const img = new Image();
-  img.alt = '';
-  img.draggable = false;
-  img.src = `/api/play/${encodeURIComponent(code)}/image/${index}/${stage}?v=${image.version}-${image.effect}${gm ? '&gm' : ''}`;
-  try {
-    await img.decode();
-  } catch {
-    if (view.stage === stage) view.stage = before; // beim nächsten Zustand noch mal versuchen
-    return;
+/**
+ * Lädt immer eine Stufe nach der anderen und zeigt jede, die ankommt. Dauert das Laden
+ * länger als ein Schritt, werden Stufen übersprungen. Das Bild bleibt nie stehen.
+ */
+async function follow(view, gm) {
+  view.loading = true;
+  let failed = 0;
+  while (current === view && view.shown < view.want.stage && failed < TRIES) {
+    const { stage, url } = view.want;
+    const img = new Image();
+    img.alt = '';
+    img.draggable = false;
+    img.src = url;
+    try {
+      await img.decode();
+    } catch {
+      failed++;
+      await new Promise((r) => setTimeout(r, 500));
+      continue;
+    }
+    failed = 0;
+    show(view, img, stage, gm);
   }
-  if (view.stage !== stage) return; // inzwischen gibt es eine neuere Stufe
+  view.loading = false; // nach zu vielen Fehlern: beim nächsten Zustand noch mal versuchen
+}
 
+function show(view, img, stage, gm) {
+  const image = view.want;
+  const before = view.shown;
+  view.shown = stage;
   const done = (n) => (n + 1) / (image.last + 1);
   const side = { top: 'height', bottom: 'height', left: 'width', right: 'width' }[image.effect];
   if (side) {
@@ -43,8 +60,8 @@ async function load(view, code, index, image, stage, gm) {
   const old = [...view.el.children];
   view.el.append(img);
   const clean = () => old.forEach((o) => o.remove());
-  // Ein einzelner Schritt läuft gleichmäßig weiter, ein Sprung (aufgelöst) geht schnell.
-  const duration = stage === before + 1 && image.running ? image.stepMs : 350;
+  // Beim Aufdecken geht es gleichmäßig weiter, nach dem Auflösen schnell.
+  const duration = image.running ? image.stepMs : 350;
   if (calm.matches || gm) return clean();
 
   let frames = [{ opacity: 0 }, { opacity: 1 }];

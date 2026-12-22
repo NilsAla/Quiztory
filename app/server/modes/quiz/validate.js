@@ -101,7 +101,7 @@ function question(raw, i, { findImage, findSong }) {
       editable: input === 'all' && s.editable === true,
       ...(effect && { effect }),
       ...(answerSeconds !== undefined && { answerSeconds }),
-      ...(snippetSeconds !== undefined && { snippetSeconds }),
+      ...(snippetSeconds !== undefined && { snippetSeconds, fromStart: s.fromStart === true }),
     },
   };
 }

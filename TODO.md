@@ -46,6 +46,8 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 - [x] Gemini-Schlüssel und Modell pro Gamemaster (D047)
 - [x] Neue Oberfläche, hell und dunkel (D048)
 - [x] Editor mit Symbol-Buttons und Drag & Drop (D049)
+- [x] Songs immer von vorne (D050)
+- [x] Andere Gamemaster dürfen ein Quiz bearbeiten (D051)
 - [ ] KI-Quizze mit echtem Gemini-Schlüssel ausprobieren
 - [ ] [Vorschlag] Mehr als 4 Spieler testen
 

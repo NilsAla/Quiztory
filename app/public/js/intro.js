@@ -22,7 +22,7 @@ function hint(s) {
 export function intro(s) {
   const { question: q, hasImage, song } = s.game;
   const facts = [
-    song && `${plural(q.snippetSeconds, 'Sekunde', 'Sekunden')} Song am Stück`,
+    song && (q.fromStart ? `Song immer von vorne, jedes Mal ${plural(q.snippetSeconds, 'Sekunde', 'Sekunden')} mehr` : `${plural(q.snippetSeconds, 'Sekunde', 'Sekunden')} Song am Stück`),
     ANSWERS[q.kind],
     q.input === 'buzzer' && q.answerSeconds > 0 && `${q.answerSeconds} Sekunden zum Antworten`,
     hasImage && EFFECTS[q.effect?.type ?? 'none'],

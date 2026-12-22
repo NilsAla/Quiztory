@@ -81,6 +81,9 @@ export const quizMode = {
   validate,
   generate,
 
+  /** Alle Bilder und Songs, die in diesem Inhalt stecken. */
+  media: (content) => content.questions.flatMap((q) => [q.content.image?.id, q.content.audio?.id]).filter(Boolean),
+
   start(content, ctx) {
     const game = { scores: Object.fromEntries(ctx.players.map((p) => [p.id, 0])), turnNext: 0, over: false };
     begin(game, content, ctx, 0);
@@ -97,7 +100,7 @@ export const quizMode = {
   sync(game, content, ctx) {
     if (game.over) return;
     reveal.sync(game, current(game, content), ctx);
-    song.sync(game, ctx);
+    song.sync(game, current(game, content), ctx);
   },
 
   deadline(game, content) {

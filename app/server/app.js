@@ -165,7 +165,7 @@ export function createApp(config) {
     ['GET', /^\/api\/images\/([\w-]+)$/, async (req, res, id) => {
       const user = requireUser(req);
       const image = media.info(id);
-      if (image?.owner !== user) throw new UserError('Dieses Bild gibt es nicht.', 404);
+      if (!image || (image.owner !== user && !quizzes.shares(user, id))) throw new UserError('Dieses Bild gibt es nicht.', 404);
       return webp(res, await media.render(image, 'none', 0, 1));
     }],
     ['POST', /^\/api\/songs\/([\w-]{1,40})\/(\d{1,3})$/, async (req, res, upload, part) => {
@@ -180,7 +180,8 @@ export function createApp(config) {
     }],
     ['GET', /^\/api\/songs\/([\w-]+)$/, async (req, res, id) => {
       const user = requireUser(req);
-      if (songs.info(id)?.owner !== user) throw new UserError('Diesen Song gibt es nicht.', 404);
+      const song = songs.info(id);
+      if (!song || (song.owner !== user && !quizzes.shares(user, id))) throw new UserError('Diesen Song gibt es nicht.', 404);
       return mp3(req, res, await songs.read(id));
     }],
     ['GET', /^\/api\/play\/([^/]+)\/song\/(\d+)\/(\d+)$/, async (req, res, code, index, count) => {
@@ -362,13 +363,14 @@ export function createApp(config) {
   return {
     server,
     users,
-    close() {
+    async close() {
       clearInterval(ping);
       clearInterval(daily);
       generator.stop();
       rounds.stop();
       for (const ws of wss.clients) ws.terminate();
-      return new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
+      await new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });
+      await media.stop();
     },
   };
 }

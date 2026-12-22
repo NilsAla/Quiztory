@@ -412,6 +412,46 @@ test('Öffentliche Quizze: andere dürfen spielen, aber nicht bearbeiten; privat
   assert.deepEqual((await eva.req('GET', '/api/quizzes')).body, []);
 });
 
+test('Bearbeiten erlaubt: andere dürfen ändern, aber nicht löschen oder die Rechte ändern', async (t) => {
+  const ctx = await setup(t);
+  const nils = browser(ctx); const eva = browser(ctx);
+  await nils.req('POST', '/api/login', { name: 'nils', password: secret('nils') });
+  await eva.req('POST', '/api/login', { name: 'eva', password: secret('eva') });
+  const png = (color) => sharp({ create: { width: 60, height: 40, channels: 3, background: color } }).png().toBuffer();
+  const upload = async (who, color) => (await who.req('POST', '/api/images', await png(color))).body;
+  const withImage = (image) => { const q = question('all'); q.content.image = image; return q; };
+  const hers = await upload(eva, 'red'); const his = await upload(nils, 'blue'); const secretImage = await upload(nils, 'green');
+  const data = { title: 'Unseres', content: { questions: [withImage(his)] } };
+
+  const url = `/api/quizzes/${(await nils.req('POST', '/api/quizzes', { ...data, editable: true })).body.id}`;
+  assert.equal((await eva.req('GET', url)).status, 404); // privat gewinnt
+  assert.equal((await nils.req('PUT', url, { ...data, public: true })).body.editable, false);
+  assert.equal((await eva.req('GET', url)).status, 404); // nur spielen
+  assert.equal((await eva.req('GET', `/api/images/${his.id}`)).status, 404);
+  await nils.req('PUT', url, { ...data, public: true, editable: true });
+
+  const quiz = (await eva.req('GET', url)).body;
+  assert.deepEqual([quiz.mine, quiz.owner], [false, 'nils']);
+  assert.equal((await eva.req('GET', '/api/quizzes')).body[0].editable, true);
+  assert.equal((await eva.req('GET', `/api/images/${his.id}`)).status, 200);
+  assert.equal((await eva.req('GET', `/api/images/${secretImage.id}`)).status, 404);
+
+  const change = { ...quiz, title: 'Von Eva', public: false, editable: false, owner: 'eva', content: { questions: [withImage(his), withImage(hers)] } };
+  const saved = (await eva.req('PUT', url, change)).body;
+  assert.deepEqual([saved.title, saved.owner, saved.public, saved.editable], ['Von Eva', 'nils', true, true]);
+  assert.equal((await eva.req('PUT', url, { ...change, updatedAt: saved.updatedAt, content: { questions: [withImage(secretImage)] } })).status, 400);
+  assert.equal((await eva.req('DELETE', url)).status, 404);
+
+  // Nils hat noch den alten Stand offen: nicht still überschreiben.
+  assert.equal((await nils.req('PUT', url, { ...data, public: true, updatedAt: quiz.updatedAt })).status, 409);
+  const mine = (await nils.req('GET', url)).body;
+  assert.equal(mine.content.questions.length, 2);
+  assert.equal((await nils.req('GET', `/api/images/${hers.id}`)).status, 200);
+  assert.equal((await nils.req('PUT', url, { ...mine, editable: false })).status, 200); // Evas Bild bleibt gültig
+  assert.equal((await eva.req('PUT', url, change)).status, 404);
+  assert.equal((await eva.req('GET', `/api/images/${his.id}`)).status, 404);
+});
+
 /** Nachbau von Gemini und Wikimedia, damit Tests ohne Netz und Schlüssel laufen. */
 async function fakeWeb(t) {
   const jpg = await sharp({ create: { width: 300, height: 200, channels: 3, background: 'teal' } }).jpeg().toBuffer();

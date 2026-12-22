@@ -47,11 +47,11 @@ const quizCard = (q) => h('li.item',
     h('div',
       h('h3', q.title),
       h('p.meta', h('span', plural(q.questions, 'Frage', 'Fragen')),
-        q.mine ? h('span', icon(q.public ? 'users' : 'lock'), q.public ? 'Für alle Gamemaster' : 'Nur für dich') : h('span', `von ${q.owner}`))),
+        q.mine ? h('span', icon(q.public ? 'users' : 'lock'), !q.public ? 'Nur für dich' : q.editable ? 'Alle dürfen spielen und bearbeiten' : 'Alle dürfen spielen') : h('span', `von ${q.owner}`))),
     q.mine && menu(`quiz-${q.id}`, `Mehr zu ${q.title}`, [
       { label: 'Quiz löschen', icon: 'trash', danger: true, onclick: remove(`/api/quizzes/${q.id}`, `Quiz „${q.title}“ löschen?`, 'Das lässt sich nicht rückgängig machen.') },
     ])),
-  h('div.actions', play(q), q.mine && h('a.btn', { href: `/quiz/${q.id}` }, icon('edit'), 'Bearbeiten')));
+  h('div.actions', play(q), (q.mine || q.editable) && h('a.btn', { href: `/quiz/${q.id}` }, icon('edit'), 'Bearbeiten')));
 
 async function load() {
   const [all, rounds] = await Promise.all([api('GET', '/api/quizzes'), api('GET', '/api/rounds')]);

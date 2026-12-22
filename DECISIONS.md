@@ -296,3 +296,11 @@ und modern sein. Es gibt einen hellen und einen dunklen Modus.
 Die Frageart wird oben über Buttons mit Symbol gewählt, die passenden
 Antwortfelder erscheinen darunter. Dateien lassen sich per Drag & Drop
 hinzufügen.
+
+## D050 – Songs immer von vorne (23.12.2026)
+Pro Song-Frage wählbar: Der Song läuft beim nächsten Klick weiter (D042)
+oder beginnt jedes Mal am Anfang und spielt ein Stück länger, zum Beispiel
+erst 5, dann 10, dann 15 Sekunden.
+
+## D051 – Andere Gamemaster dürfen ein Quiz bearbeiten (23.12.2026)
+Pro Quiz einstellbar, normalerweise aus. Löschen kann nur der Besitzer.

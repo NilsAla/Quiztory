@@ -9,7 +9,7 @@ let id = location.pathname.split('/')[2];
 if (id === 'neu') id = null;
 
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
-let quiz = { title: '', mode: 'quiz', public: false, content: { defaultInput: 'all', questions: [] } };
+let quiz = { title: '', mode: 'quiz', mine: true, public: false, editable: false, content: { defaultInput: 'all', questions: [] } };
 
 // ---------- Zustand der Oberfläche, wird nicht gespeichert
 let dirty = false;
@@ -36,6 +36,7 @@ const EFFECTS = [
   ['none', 'Sofort da', '⚡'], ['blur', 'Unscharf', '🌫️'], ['top', 'Von oben', '⬇️'], ['bottom', 'Von unten', '⬆️'], ['left', 'Von links', '➡️'], ['right', 'Von rechts', '⬅️'],
 ];
 const ANSWER_SECONDS = { options: 3, open: 15, spoken: 0 }; // wie in server/config.js
+const PLAYBACK = [['on', 'Läuft weiter', '⏩'], ['again', 'Immer von vorne', '🔁']];
 const SLOW = 60;
 const FAST = 5;
 const NO_LIMIT = 61;
@@ -64,7 +65,7 @@ function setType(q, type) {
     songs.add(q.id);
     if (parked.has(q.id)) c.audio = parked.get(q.id);
     c.kind = 'spoken';
-    Object.assign(s, { input: 'buzzer', snippetSeconds: s.snippetSeconds ?? 5, answerSeconds: 10 });
+    Object.assign(s, { input: 'buzzer', snippetSeconds: s.snippetSeconds ?? 5, fromStart: s.fromStart ?? false, answerSeconds: 10 });
     c.text ||= 'Wie heißt dieser Song?';
     return;
   }
@@ -84,6 +85,10 @@ function addQuestion(type) {
     content: { kind: 'options', text: '', options: ['', '', '', ''], correct: null, solution: '' },
     settings: { effect: { type: 'top', seconds: 20 }, input: last?.settings.input ?? 'all', points: last?.settings.points ?? 100, penalty: false, editable: false },
   };
+  if (type === 'song') { // Songs sollen meist alle gleich laufen
+    const { snippetSeconds, fromStart } = quiz.content.questions.findLast(isSong)?.settings ?? {};
+    Object.assign(q.settings, { snippetSeconds, fromStart });
+  }
   setType(q, type);
   quiz.content.questions.push(q);
   openId = q.id;
@@ -172,14 +177,21 @@ function songPart(q, k) {
   const { content: c, settings: s } = q;
   if (!c.audio) return dropZone(q, k, { song: true, label: 'Song als MP3 hinzufügen' });
   const length = Math.round(c.audio.durationMs / 1000);
+  const example = () => {
+    const n = s.snippetSeconds;
+    return s.fromStart ? `Jeder Klick startet am Anfang und spielt länger: erst ${n}, dann ${n * 2}, dann ${n * 3} Sekunden.` : `Jeder Klick spielt ${n === 1 ? 'die nächste Sekunde' : `die nächsten ${n} Sekunden`}.`;
+  };
+  const hint = h('p.hint', example());
   return h('div.box', { class: popping === 'media' ? 'pop' : '' },
     h('p', h('strong', c.audio.name), h('span.muted', ` ${Math.floor(length / 60)}:${String(length % 60).padStart(2, '0')}`)),
     h('audio', { src: `/api/songs/${c.audio.id}`, controls: true, preload: 'none' }),
     slider({
-      id: `${k}-snippet`, label: 'So lange läuft er pro Klick', min: 1, max: 30, value: s.snippetSeconds,
+      id: `${k}-snippet`, label: s.fromStart ? 'So viel kommt pro Klick dazu' : 'So lange läuft er pro Klick', min: 1, max: 30, value: s.snippetSeconds,
       text: (n) => (n === 1 ? '1 Sekunde' : `${n} Sekunden`), left: '1 s', right: '30 s',
-      oninput: (n) => { s.snippetSeconds = n; touch(); },
+      oninput: (n) => { s.snippetSeconds = n; hint.textContent = example(); touch(); },
     }),
+    chips({ id: `${k}-playback`, label: 'Beim nächsten Klick', options: emoji(PLAYBACK), value: s.fromStart ? 'again' : 'on', onchange: (v) => { s.fromStart = v === 'again'; touch(); draw(); } }),
+    hint,
     h('div.actions', uploads.has(q.id) ? h('p.muted', { id: `${k}-drop-text` }, uploads.get(q.id)) : dropZone(q, k, { song: true, label: 'Anderer Song', compact: true })));
 }
 
@@ -347,11 +359,15 @@ function draw() {
     h('form', { onsubmit: busy(save), noValidate: true },
       h('section.card.quiz-head',
         h('input', { id: 'title', value: quiz.title, maxLength: 80, placeholder: 'Wie heißt dein Quiz?', 'aria-label': 'Name des Quiz', autocomplete: 'off', oninput: change((t) => { quiz.title = t.value; }) }),
-        chips({
+        !quiz.mine && h('p.hint', `Dieses Quiz gehört ${quiz.owner}. Du darfst es mit bearbeiten.`),
+        quiz.mine && chips({
           id: 'visibility', label: 'Wer darf es spielen?', options: emoji([['private', 'Nur ich', '🔒'], ['public', 'Alle Gamemaster', '👥']]),
           value: quiz.public ? 'public' : 'private', onchange: (v) => { quiz.public = v === 'public'; touch(); draw(); },
         }),
-        quiz.public && h('p.hint', 'Alle mit Account können damit Runden starten. Bearbeiten und löschen kannst nur du.')),
+        quiz.mine && quiz.public && [
+          toggle('editable', 'Andere dürfen es auch bearbeiten', quiz.editable, (on) => { quiz.editable = on; touch(); draw(); }),
+          h('p.hint', quiz.editable ? 'Alle mit Account können Runden starten und Fragen ändern. Löschen kannst nur du.' : 'Alle mit Account können Runden starten. Ändern und löschen kannst nur du.'),
+        ]),
       list.map(questionCard),
       h('section.adder',
         h('h2', list.length ? 'Nächste Frage' : 'Womit fängst du an?'),
@@ -373,15 +389,24 @@ async function save() {
   if (uploads.size) throw new Error('Warte kurz, es wird noch etwas hochgeladen.');
   const silent = questions.find((q) => isSong(q) && !q.content.audio);
   if (silent) { showQuestion(silent); throw new Error(`Frage ${questions.indexOf(silent) + 1}: Der Song fehlt noch.`); }
+  const send = () => api(id ? 'PUT' : 'POST', id ? `/api/quizzes/${id}` : '/api/quizzes', quiz);
   let saved;
   try {
-    saved = await api(id ? 'PUT' : 'POST', id ? `/api/quizzes/${id}` : '/api/quizzes', quiz);
+    saved = await send().catch(async (err) => {
+      if (err.status !== 409) throw err;
+      const yes = await ask('Trotzdem speichern?', { text: `${err.message} Speicherst du trotzdem, gehen die anderen Änderungen verloren.`, yes: 'Überschreiben', danger: true });
+      if (!yes) return null;
+      delete quiz.updatedAt;
+      return send();
+    });
+    if (!saved) return;
   } catch (err) {
     // Der Server nennt die Nummer der Frage: gleich dorthin springen.
     const q = questions[Number(/^Frage (\d+):/.exec(err.message)?.[1]) - 1];
     if (q) showQuestion(q);
     throw err;
   }
+  quiz.updatedAt = saved.updatedAt;
   dirty = false;
   if (!id) {
     id = saved.id;

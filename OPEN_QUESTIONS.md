@@ -55,8 +55,14 @@ Bilder und mündliche Antworten (v2):
 - [ ] [Annahme] KI-Bilder sind Hauptbilder aus Wikipedia mit freier Lizenz.
       Urheber und Lizenz stehen beim Bild, für Spieler ab dem Auflösen.
 - [ ] Soll es später auch einen KI-Quizmaster geben, der live leitet?
-- [ ] [Annahme] Öffentliche Quizze (D045) kann nur der Besitzer bearbeiten
-      und löschen. Neue und bestehende Quizze sind erst mal privat.
+- [ ] [Annahme] Neue und bestehende Quizze sind erst mal privat (D045).
+- [ ] [Annahme] Bearbeiten durch andere (D051) geht nur bei Quizzen, die
+      alle Gamemaster sehen. Wer es sehen und bearbeiten darf, stellt nur
+      der Besitzer ein. Ändern zwei gleichzeitig, wird vor dem Überschreiben
+      gewarnt.
+- [ ] [Annahme] Songs von vorne (D050): Wird ein Ausschnitt durch den Buzzer
+      unterbrochen, kommt er danach noch mal in gleicher Länge. Neue
+      Song-Fragen übernehmen Sekunden und Abspielart der letzten.
 - [ ] [Annahme] Songs (D042): 1 bis 30 Sekunden pro Klick, voreingestellt 5;
       höchstens 25 MB. Jeder Klick macht dort weiter, wo der Song aufgehört
       hat, am Ende beginnt er von vorn. Buzzern hält ihn an. Vor dem ersten

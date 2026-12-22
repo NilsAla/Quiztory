@@ -69,11 +69,12 @@ function songPanel(s) {
     type: 'button', id: everywhere ? 'speaker-all' : 'speaker-me', 'aria-pressed': String(song.everywhere === everywhere),
     onclick: () => { unlock(); room.send('speaker', { everywhere }); },
   }, label);
-  const seconds = plural(q.snippetSeconds, 'Sekunde', 'Sekunden');
+  const seconds = plural(Math.max(1, Math.round(song.next.lengthMs / 1000)), 'Sekunde', 'Sekunden');
+  const label = !song.count ? `${seconds} Song spielen` : song.next.from ? `Weitere ${seconds} spielen` : `Von vorne: ${seconds} spielen`;
   return h('div.song',
     phase === 'question' && [
       h('button.btn.primary.big', { id: 'play', disabled: song.playing || Boolean(buzz), onclick: () => { unlock(); room.send('play'); } },
-        icon('music'), song.playing ? 'Song läuft …' : song.count ? `Weitere ${seconds} spielen` : `${seconds} Song spielen`),
+        icon('music'), song.playing ? 'Song läuft …' : label),
       h('div.timer-slot', song.playing ? countdown(song) : h('p.muted', `Gespielt bis ${clock(song.position)} von ${clock(song.durationMs)}`)),
     ],
     h('div.speaker', h('span', { id: 'speaker-label' }, 'Ton'),

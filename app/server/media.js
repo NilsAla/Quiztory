@@ -21,10 +21,30 @@ export function mediaStore(dataDir) {
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   const dir = (id) => path.join(root, id);
   const running = new Map(); // Datei -> laufende Berechnung
+  const prepared = new Set(); // Bilder, deren Stufen schon vorab berechnet wurden oder werden
+  let stopped = false;
 
   const info = (id) => (isId(id) ? readJson(path.join(dir(id), 'info.json'), null) : null);
 
-  async function render(image, effect, stage, stages) {
+  /** Rechnet alle Stufen nacheinander im Hintergrund, damit sie im Spiel sofort da sind. */
+  async function prepare(image, effect, stages) {
+    const key = `${image.id}-${effect}-${stages}`;
+    if (effect === 'none' || prepared.has(key)) return;
+    prepared.add(key);
+    try {
+      for (let stage = 0; stage < stages - 1 && !stopped; stage++) await stageOf(image, effect, stage, stages);
+    } catch {
+      prepared.delete(key); // beim nächsten Abruf noch mal
+    }
+  }
+
+  /** Der Quizmaster lädt das Bild schon bei der Ankündigung, also beginnt das Vorrechnen vor der Frage. */
+  function render(image, effect, stage, stages) {
+    prepare(image, effect, stages);
+    return stageOf(image, effect, stage, stages);
+  }
+
+  async function stageOf(image, effect, stage, stages) {
     const full = path.join(dir(image.id), 'full.webp');
     if (effect === 'none' || stage >= stages - 1) return fs.promises.readFile(full);
     const file = path.join(dir(image.id), `${effect}-${stages}-${stage}.webp`);
@@ -67,6 +87,11 @@ export function mediaStore(dataDir) {
     },
     info,
     render,
+    /** Wartet, bis die letzte Stufe fertig geschrieben ist. */
+    stop() {
+      stopped = true;
+      return Promise.allSettled(running.values());
+    },
 
     cleanup: (folders) => removeUnused(root, folders),
   };

@@ -21,6 +21,7 @@ Pro Frage wird beim Erstellen festgelegt:
 | Fragetyp: feste Optionen, eintippen, mündlich (D038) oder schätzen (D044) | Bestätigt |
 | Bild mit Effekt und Tempo (D037) | Bestätigt |
 | Song mit Sekunden pro Klick, nur mündlich mit Buzzer (D042) | Bestätigt |
+| Song läuft weiter oder beginnt immer von vorne (D050) | Bestätigt |
 | Eingabeart: verdeckt für alle, Buzzer oder Reihum | Bestätigt |
 | Punkte der Frage (fest, durch GM nicht änderbar) | Bestätigt |
 | Neue Fragen übernehmen Eingabeart und Punkte der letzten | Annahme |
