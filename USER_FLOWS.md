@@ -50,7 +50,8 @@ Maximal 4 Spieler plus GM in v1.0.
 
 ## 8. Spielablauf (Quiz)
 
-1. GM startet das Spiel und zeigt die Frage.
+1. GM startet das Spiel. Vor jeder Frage sehen alle eine Ankündigung,
+   was für eine Frage kommt; der GM gibt sie frei (D041).
 2. Spieler antworten je nach Eingabeart:
    - Verdeckt: alle antworten, GM sieht Hinweis "alle haben
      geantwortet", beendet die Phase und löst auf.

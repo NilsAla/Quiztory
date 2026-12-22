@@ -1,4 +1,5 @@
 import { api, busy, h, LETTERS, mount } from './common.js';
+import { intro } from './intro.js';
 import { picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
@@ -95,8 +96,8 @@ function answerArea(s) {
 
 function buzzerButton(s) {
   const g = s.game;
-  if (g.question.input !== 'buzzer' || g.phase !== 'question' || canAnswer(s)) return null;
-  const locked = Boolean(g.buzz) || s.paused || g.attempts.some((a) => a.playerId === s.me);
+  if (g.question.input !== 'buzzer' || !['intro', 'question'].includes(g.phase) || canAnswer(s)) return null;
+  const locked = g.phase === 'intro' || Boolean(g.buzz) || s.paused || g.attempts.some((a) => a.playerId === s.me);
   const press = () => { room.send('buzz'); room.release(); };
   // pointerdown statt click: zählt beim Berühren, nicht erst beim Loslassen.
   return h('button.buzzer', {
@@ -126,7 +127,7 @@ function draw(s) {
     h('header.top.playing', h('span.title', `Frage ${g.index + 1} von ${g.total}`)),
     scoreOverlay(s),
     s.paused && h('p.paused', { role: 'status' }, 'Pause: Der Quizmaster ist gerade weg'),
-    h('section.play-area', { class: g.question.options?.length > 4 || (g.image && g.question.options) ? 'compact' : '' },
+    g.phase === 'intro' ? h('section.play-area', intro(s), buzzerButton(s)) : h('section.play-area', { class: g.question.options?.length > 4 || (g.image && g.question.options) ? 'compact' : '' },
       h('h1.question-text', g.question.text),
       picture(s.code, g),
       h('div.live-line', { 'aria-live': 'polite' }, statusLine(s)),

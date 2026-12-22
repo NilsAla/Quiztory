@@ -156,6 +156,18 @@ label.file:focus-within { outline: 3px solid #2f8fe0; outline-offset: 2px; }
 .note-text { flex: 1 1 8rem; min-width: 0; font-weight: 650; }
 .note-text.plain { font-weight: 500; }
 .play-area .notes li { min-height: 44px; padding: 5px 10px 5px 6px; background: var(--bg-deep); }
+
+/* Ankündigung vor jeder Frage */
+.intro { display: grid; gap: 6px; }
+.intro-lead { font-weight: 650; opacity: .8; }
+.intro-title { font-size: clamp(2.2rem, 11vw, 3.4rem); font-weight: 900; line-height: 1.05; letter-spacing: -.02em; }
+.intro-hint { font-size: 1.15rem; font-weight: 600; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.facts li { padding: 6px 14px; border-radius: 10px; background: #ece5d3; color: var(--ink); font-weight: 650; }
+.play-area .intro { padding: 4vh 0 2vh; }
+.play-area .intro-title { color: var(--yellow); }
+.play-area .facts li { background: var(--bg-deep); color: #fff; }
+
 .control { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-top: 2px solid var(--line); padding-top: 16px; }
 .control .status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 1.1rem; }
 .control .waiting { color: var(--muted); }

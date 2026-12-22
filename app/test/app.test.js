@@ -92,7 +92,10 @@ test('Ganzer Ablauf mit Buzzer, Timer, Reihum und Gleichstand', async (t) => {
   const b = (await joinAs(ctx, code, 'Ben')).ws;
   await host.until((s) => s.state?.players.length === 2 && s.state.players.every((p) => p.online));
   host.send('start');
-  await a.until((s) => s.state?.status === 'running');
+  await a.until((s) => s.state?.game?.phase === 'intro');
+  assert.ok(!a.raw.includes('"options":['));
+  host.send('open', { index: 0 });
+  await a.until((s) => s.state.game.phase === 'question');
   assert.equal(a.state.game.solution, null);
   assert.ok(!a.raw.includes('tokenHash') && !a.raw.includes('"correct"'));
 
@@ -111,6 +114,8 @@ test('Ganzer Ablauf mit Buzzer, Timer, Reihum und Gleichstand', async (t) => {
   await host.until((s) => s.state.game.phase === 'reveal');
   host.send('next', { index: 0 });
   await a.until((s) => s.state.game?.turn);
+  host.send('open', { index: 1 });
+  await a.until((s) => s.state.game.phase === 'question');
   a.send('answer', { value: 1 });
   await host.until((s) => s.state.game.phase === 'reveal');
   host.send('next', { index: 1 });
@@ -124,7 +129,8 @@ test('Runde überlebt einen Serverneustart, Spieler kehren zurück', async (t) =
   let host = await gm.socket(code, true);
   const anna = await joinAs(ctx, code, 'Anna');
   host.send('start');
-  await anna.ws.until((s) => s.state?.status === 'running');
+  host.send('open', { index: 0 });
+  await anna.ws.until((s) => s.state?.game?.phase === 'question');
   anna.ws.send('answer', { value: 1 });
   await host.until((s) => s.state.game?.allAnswered);
   host.send('close');
@@ -158,7 +164,8 @@ test('Pause ohne Quizmaster, Neustart und Löschen', async (t) => {
   let host = await gm.socket(code, true);
   const { ws: a } = await joinAs(ctx, code, 'Anna');
   host.send('start');
-  await a.until((s) => s.state?.status === 'running');
+  host.send('open', { index: 0 });
+  await a.until((s) => s.state?.game?.phase === 'question');
   host.close();
   await a.until((s) => s.state.paused);
   a.send('answer', { value: 1 });
@@ -261,8 +268,11 @@ test('Bilder: Upload, Streifen von jeder Seite, Unschärfe, kein Vorab-Zugriff',
     const anna = await joinAs(ctx, code, 'Anna');
     host.send('start');
     await anna.ws.until((s) => s.state?.game);
-    assert.ok(!anna.ws.raw.includes(image.id) && !anna.ws.raw.includes('"X"'), type);
     const url = `/api/play/${code}/image/0`;
+    assert.equal((await anna.b.req('GET', `${url}/0`)).status, 404, type); // erst angekündigt
+    host.send('open', { index: 0 });
+    await anna.ws.until((s) => s.state.game.phase === 'question');
+    assert.ok(!anna.ws.raw.includes(image.id) && !anna.ws.raw.includes('"X"'), type);
     const first = await anna.b.req('GET', `${url}/0`);
     assert.equal(first.status, 200, type);
     const { width, height } = await sharp(first.buffer).metadata();

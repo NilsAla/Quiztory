@@ -1,4 +1,5 @@
 import { api, busy, h, INPUT_NAMES, LETTERS, mount, plural, toast } from './common.js';
+import { intro } from './intro.js';
 import { picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
@@ -8,6 +9,7 @@ const code = decodeURIComponent(location.pathname.split('/')[2]);
 let invite = null;
 let inviteFor = null;
 let room;
+const introSeen = { key: '', at: 0 };
 
 const show = (q, value) => (q.kind === 'options' ? `${LETTERS[value]}: ${q.options[value]}` : `„${value}“`);
 
@@ -62,6 +64,13 @@ function control(s) {
   const last = g.index + 1 === g.total;
   const close = (label, primary) => h('button.btn', { id: 'close', class: primary ? 'primary' : '', onclick: () => room.send('close') }, label);
 
+  if (g.phase === 'intro') {
+    const key = `${s.id}-${g.index}`;
+    if (introSeen.key !== key) Object.assign(introSeen, { key, at: performance.now() });
+    // Ein Doppelklick auf "Nächste Frage" soll die Ankündigung nicht gleich wegklicken.
+    const open = () => performance.now() - introSeen.at > 500 && room.send('open', { index: g.index });
+    return [h('button.btn.primary.big', { id: 'open', onclick: open }, 'Frage zeigen')];
+  }
   if (g.phase === 'reveal') {
     return [h('button.btn.primary.big', { id: 'next', onclick: () => room.send('next', { index: g.index }) }, last ? 'Zum Ergebnis' : 'Nächste Frage')];
   }
@@ -104,10 +113,11 @@ function question(s) {
   const g = s.game;
   const q = g.question;
   return h('section.card.stage',
-    h('p.muted', `Frage ${g.index + 1} von ${g.total} · ${INPUT_NAMES[q.input]} · ${q.points} Punkte${q.penalty ? ', falsch kostet Punkte' : ''}`),
+    h('p.muted', `Frage ${g.index + 1} von ${g.total}`, g.phase !== 'intro' && ` · ${INPUT_NAMES[q.input]} · ${q.points} Punkte${q.penalty ? ', falsch kostet Punkte' : ''}`),
+    g.phase === 'intro' && [intro(s), h('div.control', control(s)), h('p.muted', 'Nur du siehst die Frage schon:')],
     h('h1.question-text', q.text),
     picture(s.code, g, { gm: true }),
-    g.image && g.image.effect !== 'none' && h('p.muted.reveal-state', revealState(g)),
+    g.phase !== 'intro' && g.image && g.image.effect !== 'none' && h('p.muted.reveal-state', revealState(g)),
     q.kind === 'options'
       ? h('ol.gm-options', { class: g.phase === 'reveal' ? 'resolved' : '' }, q.options.map((o, i) => h('li', { class: i === g.solution ? 'correct' : '' },
         h('span.badge', LETTERS[i]),
@@ -115,7 +125,7 @@ function question(s) {
         picked(s, i))))
       : h('p.solution', 'Lösung: ', h('strong', g.solution)),
     notes(s, (a) => g.phase === 'judging' && judge(a.playerId, a.correct)),
-    h('div.control', control(s)));
+    g.phase !== 'intro' && h('div.control', control(s)));
 }
 
 const restart = (s) => busy(async () => {

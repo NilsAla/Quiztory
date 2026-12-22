@@ -253,3 +253,7 @@ bisherigen Werten.
 Farbe hat bei Antworten immer eine Bedeutung: Grün ist richtig, Rot ist
 die eigene falsche Wahl, Grau der Rest. Wer was gewählt hat, steht als
 Namens-Pill direkt in der Antwort.
+
+## D041 – Ankündigung vor jeder Frage
+Vor jeder Frage sehen alle, welche Art Frage als Nächstes kommt (z. B.
+Buzzer), damit sie sich bereit machen können.

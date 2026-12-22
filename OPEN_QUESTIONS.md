@@ -46,6 +46,9 @@ Bilder und mündliche Antworten (v2):
       ist der Timer nur eine Anzeige: Auch danach entscheidet der
       Quizmaster, niemand fliegt automatisch raus.
 - [ ] [Annahme] Die eigene Wahl ist bis zum Auflösen gelb.
+- [ ] [Annahme] Ankündigung (D041): Der Quizmaster gibt die Frage per Knopf
+      frei, kein automatischer Countdown (passend zu D026). Spieler sehen
+      Art, Antwortform, Zeit, Bildeffekt und Punkte, aber nicht die Frage.
       Es geht mit Buzzer und Reihum, nicht mit "alle gleichzeitig".
 - [ ] [Annahme] Ein Bild pro Frage, JPG, PNG, WebP oder GIF (ohne
       Animation), verkleinert auf höchstens 1000 Pixel.

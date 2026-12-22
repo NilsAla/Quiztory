@@ -107,6 +107,7 @@ oder Reihum wird es mit jeder falschen Antwort leichter.
 
 ## 7. Zustände einer Frage
 
+`intro` (Ankündigung, Spieler kennen nur die Art der Frage, D041) →
 `question` (Antworten möglich) → `judging` (nur verdeckt mit offenen
 Antworten: GM bewertet) → `reveal` (Lösung sichtbar) → nächste Frage oder
 Ende.

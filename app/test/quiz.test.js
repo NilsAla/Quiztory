@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { quizMode as mode } from '../server/modes/quiz/index.js';
+import { quizMode } from '../server/modes/quiz/index.js';
 
 const gm = { role: 'gm' };
+// Die meisten Tests interessieren sich nicht für die Ankündigung und geben die Frage sofort frei.
+const release = (g, c, x) => { if (!g.over && g.phase === 'intro') quizMode.act(g, c, x, gm, { type: 'open', index: g.index }); };
+const mode = {
+  ...quizMode,
+  start(c, x) { const g = quizMode.start(c, x); release(g, c, x); return g; },
+  act(g, c, x, who, action) { quizMode.act(g, c, x, who, action); release(g, c, x); },
+};
 const P = (id) => ({ role: 'player', playerId: id });
 const ctx = (ids = ['a', 'b', 'c'], now = 1000, offline = []) => ({
   now, gmOnline: true, players: ids.map((id) => ({ id, name: id, online: !offline.includes(id) })),
@@ -234,4 +241,42 @@ test('Mündlich mit Zeit: Timer ist sichtbar, wirft aber niemanden raus', () => 
   assert.equal(mode.deadline(g, c), null);
   act(g, c, at(9000), gm, 'judge', { correct: true });
   assert.equal(g.scores.a, 100);
+});
+
+test('Ankündigung: Spieler sehen nur die Art der Frage und können noch nichts tun', () => {
+  const c = pictureQuiz('blur'); const g = quizMode.start(c, at(0));
+  assert.equal(g.phase, 'intro');
+  const v = quizMode.view(g, c, at(0), P('a'));
+  assert.equal(v.question.input, 'buzzer'); assert.equal(v.question.kind, 'spoken'); assert.equal(v.hasImage, true);
+  assert.ok(!JSON.stringify(v).includes('Was ist das')); assert.ok(!JSON.stringify(v).includes('Turm'));
+  assert.equal(v.image, null);
+  assert.equal(quizMode.image(g, c, P('a'), 0, 0), null);
+  assert.equal(quizMode.view(g, c, at(0), gm).question.text, 'Was ist das?');
+  assert.throws(() => quizMode.act(g, c, at(1), P('a'), { type: 'buzz' }), /kommt gleich/);
+  assert.throws(() => quizMode.act(g, c, at(1), P('a'), { type: 'open', index: 0 }), /kommt gleich/);
+  for (const type of ['close', 'judge', 'skip', 'next']) {
+    assert.throws(() => quizMode.act(g, c, at(1), gm, { type, index: 0, correct: true }), /Zeig zuerst/);
+  }
+});
+
+test('Ankündigung: Antwortoptionen bleiben verborgen, Bild läuft erst ab der Freigabe', () => {
+  const o = quiz(options({ input: 'all' })); const og = quizMode.start(o, ctx());
+  assert.ok(!JSON.stringify(quizMode.view(og, o, ctx(), P('a'))).includes('Paris'));
+
+  const c = pictureQuiz(); const g = quizMode.start(c, at(0));
+  assert.equal(quizMode.deadline(g, c), null);
+  quizMode.act(g, c, at(30_000), gm, { type: 'open', index: 0 });
+  assert.equal(quizMode.view(g, c, at(30_000), P('a')).image.stage, 0);
+  assert.equal(quizMode.deadline(g, c), 31_000);
+  assert.throws(() => quizMode.act(g, c, at(30_100), gm, { type: 'open', index: 0 }), /schon offen/);
+});
+
+test('Ankündigung: kommt vor jeder Frage, bei Reihum steht schon fest, wer anfängt', () => {
+  const c = quiz(options({ input: 'turns' }), options({ input: 'turns' })); const x = ctx(); const g = quizMode.start(c, x);
+  assert.equal(quizMode.view(g, c, x, P('b')).turn.playerId, 'a');
+  quizMode.act(g, c, x, gm, { type: 'open', index: 0 });
+  assert.equal(g.turn.playerId, 'a');
+  quizMode.act(g, c, x, P('a'), { type: 'answer', value: 1 });
+  quizMode.act(g, c, x, gm, { type: 'next', index: 0 });
+  assert.equal(g.phase, 'intro'); assert.equal(g.turn.playerId, 'b');
 });

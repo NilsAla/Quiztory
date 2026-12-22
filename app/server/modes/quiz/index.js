@@ -10,11 +10,15 @@ const inputOf = (q) => inputs[q.settings.input];
 
 function begin(game, content, ctx, index) {
   const q = content.questions[index];
-  Object.assign(game, { index, phase: 'question', attempts: [] });
+  Object.assign(game, { index, attempts: [] });
   for (const key of ['answers', 'buzz', 'turn']) delete game[key];
   reveal.begin(game, q);
   inputOf(q).begin(game, q, ctx);
+  game.phase = 'intro'; // Erst ankündigen, was für eine Frage kommt. Der Quizmaster gibt sie frei.
 }
+
+/** Während der Ankündigung kennen Spieler nur die Art der Frage, nicht den Inhalt. */
+const hidden = (game, viewer) => game.phase === 'intro' && viewer.role !== 'gm';
 
 const current = (game, content) => content.questions[game.index];
 
@@ -23,10 +27,18 @@ function handle(game, content, ctx, actor, action) {
   const input = inputOf(q);
 
   if (actor.role === 'player') {
+    if (game.phase === 'intro') throw new UserError('Die Frage kommt gleich.');
     if (game.phase !== 'question') throw new UserError('Die Frage ist schon vorbei.');
     input.player(game, q, ctx, actor.playerId, action);
     return;
   }
+
+  if (action.type === 'open') {
+    if (game.phase !== 'intro' || action.index !== game.index) throw new UserError('Die Frage ist schon offen.');
+    game.phase = 'question';
+    return;
+  }
+  if (game.phase === 'intro') throw new UserError('Zeig zuerst die Frage.');
 
   switch (action.type) {
     case 'close':
@@ -98,6 +110,7 @@ export const quizMode = {
   /** Welches Bild darf der Betrachter gerade in welcher Stufe laden? */
   image(game, content, viewer, index, stage) {
     if (game.over || index !== game.index) return null;
+    if (hidden(game, viewer)) return null;
     const q = current(game, content);
     const allowed = viewer.role === 'gm' ? reveal.last : reveal.stage(game, q);
     if (!q.content.image || !Number.isInteger(stage) || stage < 0 || stage > allowed) return null;
@@ -109,14 +122,16 @@ export const quizMode = {
     if (game.over) return { over: true, total: content.questions.length };
     const q = content.questions[game.index];
     const { kind, text, options } = q.content;
+    const secret = hidden(game, viewer);
     const showSolution = viewer.role === 'gm' || game.phase === 'reveal';
     return {
       index: game.index,
       total: content.questions.length,
       phase: game.phase,
-      question: { kind, text, options, ...q.settings },
+      question: { kind, ...(!secret && { text, options }), ...q.settings },
+      hasImage: Boolean(q.content.image),
       solution: showSolution ? (kind === 'options' ? q.content.correct : q.content.solution) : null,
-      image: reveal.view(game, q),
+      image: secret ? null : reveal.view(game, q),
       attempts: game.attempts,
       ...inputOf(q).view(game, q, ctx, viewer),
     };
