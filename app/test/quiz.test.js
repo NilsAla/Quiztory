@@ -205,3 +205,33 @@ test('Mündlich reihum: Quizmaster bewertet die Person, die dran ist', () => {
   act(g, c, at(2), gm, 'judge', { correct: true });
   assert.equal(g.scores.b, 100);
 });
+
+test('Buzzer: Antwortzeit ist pro Frage einstellbar', () => {
+  const c = quiz(options({ input: 'buzzer', answerSeconds: 8 })); const x = ctx(); const g = mode.start(c, x);
+  act(g, c, x, P('a'), 'buzz');
+  assert.equal(mode.deadline(g, c), 1000 + 8000 + 400);
+  assert.equal(mode.view(g, c, x, P('b')).buzz.totalMs, 8000);
+  const seconds = (q) => quiz(q).questions[0].settings.answerSeconds;
+  assert.equal(seconds(options({ input: 'buzzer' })), 3);
+  assert.equal(seconds(open({ input: 'buzzer' })), 15);
+  assert.equal(seconds(options({ input: 'all', answerSeconds: 9 })), undefined);
+  for (const bad of [0, 1, 61, 2.5, '5']) {
+    assert.throws(() => quiz(options({ input: 'buzzer', answerSeconds: bad })), /Sekunden möglich/);
+  }
+});
+
+test('Buzzer: Runden von vor dem Regler laufen mit 3 Sekunden weiter', () => {
+  const c = quiz(options({ input: 'buzzer' })); delete c.questions[0].settings.answerSeconds;
+  const x = ctx(); const g = mode.start(c, x);
+  act(g, c, x, P('a'), 'buzz');
+  assert.equal(mode.deadline(g, c), 4400);
+});
+
+test('Mündlich mit Zeit: Timer ist sichtbar, wirft aber niemanden raus', () => {
+  const c = pictureQuiz('none', { answerSeconds: 5 }); const g = mode.start(c, at(0));
+  act(g, c, at(0), P('a'), 'buzz');
+  assert.equal(mode.view(g, c, at(1000), P('b')).buzz.remainingMs, 4000);
+  assert.equal(mode.deadline(g, c), null);
+  act(g, c, at(9000), gm, 'judge', { correct: true });
+  assert.equal(g.scores.a, 100);
+});

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { config } from '../../config.js';
 import { UserError } from '../../errors.js';
 
-export const LIMITS = { questions: 200, text: 500, answer: 200, minOptions: 2, maxOptions: 6, points: 100_000, minSeconds: 5, maxSeconds: 60 };
+export const LIMITS = { questions: 200, text: 500, answer: 200, minOptions: 2, maxOptions: 6, points: 100_000, minSeconds: 5, maxSeconds: 60, minAnswer: 2, maxAnswer: 60 };
 // spoken: Antwort wird gesagt, der Quizmaster entscheidet.
 const KINDS = ['options', 'open', 'spoken'];
 const EFFECTS = ['none', 'top', 'bottom', 'left', 'right', 'blur'];
@@ -64,6 +65,14 @@ function question(raw, i, findImage) {
   if (kind === 'spoken' && input === 'all') {
     throw new UserError(`${label}Mündlich geht nur mit Buzzer oder Reihum.`);
   }
+  let answerSeconds;
+  if (input === 'buzzer') {
+    answerSeconds = s.answerSeconds ?? config.buzzer.seconds[kind];
+    const unlimited = kind === 'spoken' && answerSeconds === 0;
+    if (!unlimited && (!Number.isInteger(answerSeconds) || answerSeconds < LIMITS.minAnswer || answerSeconds > LIMITS.maxAnswer)) {
+      throw new UserError(`${label}Nach dem Buzzern sind ${LIMITS.minAnswer} bis ${LIMITS.maxAnswer} Sekunden möglich.`);
+    }
+  }
   return {
     id: typeof q.id === 'string' && /^[\w-]{1,40}$/.test(q.id) ? q.id : randomUUID(),
     content,
@@ -73,6 +82,7 @@ function question(raw, i, findImage) {
       penalty: input !== 'all' && s.penalty === true,
       editable: input === 'all' && s.editable === true,
       ...(effect && { effect }),
+      ...(answerSeconds !== undefined && { answerSeconds }),
     },
   };
 }

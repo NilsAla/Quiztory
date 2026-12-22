@@ -1,5 +1,6 @@
 import { api, busy, h, LETTERS, mount } from './common.js';
 import { picture } from './picture.js';
+import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
 
 const app = document.getElementById('app');
@@ -17,7 +18,7 @@ function scoreOverlay(s) {
     h('button.score-chip', { id: 'score', 'aria-expanded': String(showAll), 'aria-label': `${me.score} Punkte, alle anzeigen`, onclick: () => { showAll = !showAll; room.redraw(); } },
       h('strong', String(me.score)), h('span', 'Punkte')),
     showAll && h('ul.score-list', [...s.players].sort((a, b) => b.score - a.score).map((p) =>
-      h('li', { class: p.id === s.me ? 'me' : '' }, h('span.name', p.name), h('span', String(p.score))))));
+      h('li', { class: p.id === s.me ? 'me' : '' }, pill(s, p.id), h('span', String(p.score))))));
 }
 
 /** Darf ich gerade antworten? */
@@ -65,14 +66,20 @@ function answerArea(s) {
   const mine = g.answers?.find((a) => a.playerId === s.me)?.value;
 
   if (q.kind === 'options') {
-    const wrong = new Set(g.attempts.filter((a) => a.reason === 'wrong').map((a) => a.value));
+    const myTry = g.attempts.find((a) => a.playerId === s.me)?.value;
+    const tried = new Set(g.attempts.filter((a) => a.reason === 'wrong').map((a) => a.value));
+    const chosen = mine ?? myTry;
     return h('div.tiles', { class: enabled ? '' : 'locked' }, q.options.map((option, i) => {
-      const cls = [`c${i}`];
-      if (g.phase === 'reveal') cls.push(i === g.solution ? 'correct' : 'dim');
-      else if (wrong.has(i)) cls.push('dim');
-      if (mine === i) cls.push('chosen');
-      return h('button.tile', { id: `tile-${i}`, class: cls.join(' '), disabled: !enabled, 'aria-pressed': String(mine === i), onclick: () => room.send('answer', { value: i }) },
-        h('span.letter', LETTERS[i]), h('span', option), g.phase === 'reveal' && i === g.solution && h('span.tick', '✓'));
+      const solved = g.phase === 'reveal';
+      let state = ''; // Grün: richtig. Rot: von mir falsch gewählt. Grau: der Rest. Gelb: meine offene Wahl.
+      if (solved && i === g.solution) state = 'correct';
+      else if (i === chosen && (solved || tried.has(i))) state = 'mistake';
+      else if (solved || tried.has(i)) state = 'gray';
+      else if (i === chosen) state = 'chosen';
+      else if (chosen !== undefined && !enabled) state = 'gray';
+      const mark = { correct: ' ✓', mistake: ' ✗' }[state];
+      return h('button.tile', { id: `tile-${i}`, class: state, disabled: !enabled, 'aria-pressed': String(mine === i), onclick: () => room.send('answer', { value: i }) },
+        h('span.letter', LETTERS[i]), h('span.option-text', option, mark), picked(s, i));
     }));
   }
   if (g.phase === 'reveal') return h('p.solution', 'Lösung: ', h('strong', g.solution));
@@ -97,16 +104,6 @@ function buzzerButton(s) {
     onpointerdown: (e) => { e.preventDefault(); if (!locked) press(); },
     onkeydown: (e) => { if (!locked && !e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); press(); } },
   }, h('span', 'BUZZ'));
-}
-
-function history(s) {
-  const g = s.game;
-  const rows = g.phase === 'reveal' && g.question.input === 'all'
-    ? g.answers.map((a) => ({ ...a, reason: a.correct ? 'correct' : 'wrong' }))
-    : g.attempts;
-  const text = { timeout: 'keine Antwort', skipped: 'übersprungen' };
-  return rows.length > 0 && h('ul.attempts', rows.map((a) =>
-    h('li', { class: a.reason === 'correct' ? 'ok' : 'no' }, h('strong', nameOf(s, a.playerId)), ' ', text[a.reason] ?? (a.value === null ? (a.reason === 'correct' ? 'richtig' : 'falsch') : show(g.question, a.value)))));
 }
 
 function draw(s) {
@@ -134,10 +131,11 @@ function draw(s) {
       picture(s.code, g),
       h('div.live-line', { 'aria-live': 'polite' }, statusLine(s)),
       // Der Platz ist immer reserviert, sonst verrutschen die Antworten beim Buzzern.
-      g.question.input === 'buzzer' && g.question.kind !== 'spoken' && h('div.timer-slot', g.buzz?.endsAt != null && countdown(g.buzz)),
+      g.question.input === 'buzzer' && (g.question.kind !== 'spoken' || g.question.answerSeconds > 0) && h('div.timer-slot', g.buzz?.endsAt != null && countdown(g.buzz)),
       answerArea(s),
       buzzerButton(s),
-      history(s)));
+      // Eigene getippte Antwort steht vor dem Auflösen schon im Feld bzw. darüber.
+      (g.phase === 'reveal' || g.question.input !== 'all') && notes(s)));
 }
 
 function joinForm(info) {

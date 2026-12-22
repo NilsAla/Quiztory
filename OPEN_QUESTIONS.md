@@ -1,6 +1,6 @@
 # Open Questions – Quiztory
 
-Stand: 22.12.2026
+Stand: 23.12.2026
 
 Fragen gelten erst als entschieden, wenn sie ausdrücklich getroffen
 und in DECISIONS.md dokumentiert wurden. Einträge mit **[Vorschlag]**
@@ -12,8 +12,8 @@ nicht widersprochen, aber nicht ausdrücklich bestätigt.
 So gebaut, weil eine Festlegung nötig war. Noch nicht ausdrücklich
 bestätigt und leicht änderbar.
 
-- [ ] [Annahme] Buzzer bei offenen Fragen: 15 statt 3 Sekunden, weil
-      getippt werden muss. Danach bewertet der Quizmaster.
+- [ ] [Annahme] Antwortzeit nach dem Buzzern (D039): Regler von 2 bis 60
+      Sekunden. Voreingestellt sind 3 zum Antippen und 15 zum Eintippen.
 - [ ] [Annahme] Nach dem Buzzern nicht zu antworten zählt wie eine
       falsche Antwort, auch beim Punktabzug.
 - [ ] [Annahme] Eingabeart wird pro Frage gewählt; das Quiz hat einen
@@ -42,7 +42,10 @@ Bilder und mündliche Antworten (v2):
       Antwort läuft es weiter. Nach dem Auflösen sehen alle das ganze Bild.
 - [ ] [Annahme] Tempo: 5 bis 60 Sekunden bis zum ganzen Bild. Auch
       "Sofort ganz zeigen" ist möglich.
-- [ ] [Annahme] Mündlich hat keinen Timer, der Quizmaster entscheidet.
+- [ ] [Annahme] Mündlich hat ohne Einstellung kein Zeitlimit. Mit Limit
+      ist der Timer nur eine Anzeige: Auch danach entscheidet der
+      Quizmaster, niemand fliegt automatisch raus.
+- [ ] [Annahme] Die eigene Wahl ist bis zum Auflösen gelb.
       Es geht mit Buzzer und Reihum, nicht mit "alle gleichzeitig".
 - [ ] [Annahme] Ein Bild pro Frage, JPG, PNG, WebP oder GIF (ohne
       Animation), verkleinert auf höchstens 1000 Pixel.

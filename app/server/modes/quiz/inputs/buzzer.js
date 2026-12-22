@@ -4,7 +4,7 @@ import { UserError } from '../../../errors.js';
 import { hasTried, isCorrect, miss, parseAnswer, win } from '../scoring.js';
 
 const spoken = (q) => q.content.kind === 'spoken';
-const answerMs = (q) => (q.content.kind === 'options' ? config.buzzer.optionsMs : config.buzzer.openMs);
+const answerMs = (q) => (q.settings.answerSeconds ?? config.buzzer.seconds[q.content.kind]) * 1000; // 0: kein Limit
 
 export const buzzer = {
   begin(game) {
@@ -15,8 +15,7 @@ export const buzzer = {
     if (action.type === 'buzz') {
       if (game.buzz) throw new UserError('Jemand war schneller.');
       if (hasTried(game, playerId)) throw new UserError('Du hattest bei dieser Frage schon deinen Versuch.');
-      // Mündlich ohne Timer: Der Quizmaster hört zu und entscheidet.
-      game.buzz = { playerId, endsAt: spoken(q) ? null : ctx.now + answerMs(q), answer: null };
+      game.buzz = { playerId, endsAt: answerMs(q) ? ctx.now + answerMs(q) : null, answer: null };
       return;
     }
     if (action.type !== 'answer' || spoken(q)) throw new UserError('Das geht gerade nicht.');
@@ -42,7 +41,9 @@ export const buzzer = {
     game.phase = 'reveal';
   },
 
-  deadline: (game) => (game.buzz?.endsAt ? game.buzz.endsAt + config.buzzer.graceMs : null),
+  // Mündlich ist der Timer nur eine Anzeige: Wer rechtzeitig redet, soll nicht
+  // rausfliegen, weil der Quizmaster noch überlegt.
+  deadline: (game, q) => (game.buzz?.endsAt && !spoken(q) ? game.buzz.endsAt + config.buzzer.graceMs : null),
 
   expire(game, q, ctx) {
     miss(game, q, game.buzz.playerId, null, 'timeout');

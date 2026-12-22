@@ -1,5 +1,6 @@
 import { api, busy, h, INPUT_NAMES, LETTERS, mount, plural, toast } from './common.js';
 import { picture } from './picture.js';
+import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
 
 const app = document.getElementById('app');
@@ -8,7 +9,6 @@ let invite = null;
 let inviteFor = null;
 let room;
 
-const nameOf = (s, id) => s.players.find((p) => p.id === id)?.name ?? '?';
 const show = (q, value) => (q.kind === 'options' ? `${LETTERS[value]}: ${q.options[value]}` : `„${value}“`);
 
 function loadInvite(s) {
@@ -17,9 +17,9 @@ function loadInvite(s) {
   api('GET', `/api/rounds/${s.id}/invite`).then((data) => { invite = data; room.redraw(); }).catch((e) => toast(e.message));
 }
 
-const judge = (playerId) => h('div.judge',
-  h('button.btn.right', { onclick: () => room.send('judge', { playerId, correct: true }) }, 'Richtig'),
-  h('button.btn.wrong', { onclick: () => room.send('judge', { playerId, correct: false }) }, 'Falsch'));
+const judge = (playerId, decided = null) => h('div.judge',
+  h('button.btn.right', { class: decided === false ? 'unpicked' : '', 'aria-pressed': String(decided === true), onclick: () => room.send('judge', { playerId, correct: true }) }, 'Richtig'),
+  h('button.btn.wrong', { class: decided === true ? 'unpicked' : '', 'aria-pressed': String(decided === false), onclick: () => room.send('judge', { playerId, correct: false }) }, 'Falsch'));
 
 function players(s) {
   const game = s.game;
@@ -29,7 +29,7 @@ function players(s) {
     s.players.length
       ? h('ul', s.players.map((p) => h('li', { class: p.id === active ? 'active' : '' },
         h('span.dot', { class: p.online ? 'on' : '', title: p.online ? 'Verbunden' : 'Nicht verbunden' }),
-        h('span.name', p.name, !p.online && h('small', ' offline')),
+        h('span.name', pill(s, p.id), !p.online && h('small', ' offline')),
         game?.answered?.includes(p.id) && game.phase === 'question' && h('span.tick', { title: 'Hat geantwortet' }, '✓'),
         s.status === 'lobby'
           ? h('button.icon', { 'aria-label': `${p.name} entfernen`, onclick: () => confirm(`${p.name} entfernen?`) && room.send('kick', { playerId: p.id }) }, '×')
@@ -55,12 +55,6 @@ function lobby(s) {
       s.players.length ? `Mit ${plural(s.players.length, 'Spieler', 'Spielern')} starten` : 'Warte auf Spieler'));
 }
 
-function attempts(s) {
-  const text = { timeout: 'keine Antwort', skipped: 'übersprungen' };
-  return s.game.attempts.length > 0 && h('ul.attempts', s.game.attempts.map((a) =>
-    h('li', { class: a.reason === 'correct' ? 'ok' : 'no' }, h('strong', nameOf(s, a.playerId)), ' ', text[a.reason] ?? (a.value === null ? (a.reason === 'correct' ? 'richtig' : 'falsch') : show(s.game.question, a.value)))));
-}
-
 /** Was gerade passiert und was der Quizmaster tun kann. */
 function control(s) {
   const g = s.game;
@@ -80,19 +74,21 @@ function control(s) {
       ];
     }
     return [
-      h('p.status', { class: g.allAnswered ? 'ready' : '' }, g.allAnswered ? 'Alle haben geantwortet' : `${g.answered.length} von ${s.players.length} haben geantwortet`),
+      g.allAnswered
+        ? h('p.status.ready', 'Alle haben geantwortet')
+        : h('p.status.waiting', 'Es fehlen noch', h('span.pills', s.players.filter((p) => !g.answered.includes(p.id)).map((p) => pill(s, p.id)))),
       close(q.kind === 'open' ? 'Antworten schließen' : 'Auflösen', g.allAnswered),
     ];
   }
   if (q.input === 'buzzer') {
     if (!g.buzz) return [h('p.status', g.attempts.length ? 'Buzzer ist wieder frei' : 'Buzzer ist frei'), close('Auflösen')];
-    if (q.kind === 'spoken') return [h('p.status', h('strong', nameOf(s, g.buzz.playerId)), ' hat gebuzzert. Stimmt die Antwort?'), judge(g.buzz.playerId)];
-    if (g.buzz.answer === null) return [h('p.status', h('strong', nameOf(s, g.buzz.playerId)), ' hat gebuzzert'), countdown(g.buzz)];
-    return [h('p.status', h('strong', nameOf(s, g.buzz.playerId)), ' sagt: ', show(q, g.buzz.answer)), judge(g.buzz.playerId)];
+    if (q.kind === 'spoken') return [h('p.status', pill(s, g.buzz.playerId), ' hat gebuzzert. Stimmt die Antwort?'), g.buzz.endsAt != null && countdown(g.buzz), judge(g.buzz.playerId)];
+    if (g.buzz.answer === null) return [h('p.status', pill(s, g.buzz.playerId), ' hat gebuzzert'), countdown(g.buzz)];
+    return [h('p.status', pill(s, g.buzz.playerId), ' sagt: ', show(q, g.buzz.answer)), judge(g.buzz.playerId)];
   }
-  if (g.turn?.answer != null) return [h('p.status', h('strong', nameOf(s, g.turn.playerId)), ' sagt: ', show(q, g.turn.answer)), judge(g.turn.playerId)];
+  if (g.turn?.answer != null) return [h('p.status', pill(s, g.turn.playerId), ' sagt: ', show(q, g.turn.answer)), judge(g.turn.playerId)];
   return [
-    h('p.status', h('strong', nameOf(s, g.turn.playerId)), ' ist dran'),
+    h('p.status', pill(s, g.turn.playerId), ' ist dran'),
     q.kind === 'spoken' && judge(g.turn.playerId),
     h('div.actions', h('button.btn', { onclick: () => room.send('skip') }, 'Überspringen'), close('Auflösen')),
   ];
@@ -113,12 +109,12 @@ function question(s) {
     picture(s.code, g, { gm: true }),
     g.image && g.image.effect !== 'none' && h('p.muted.reveal-state', revealState(g)),
     q.kind === 'options'
-      ? h('ol.gm-options', q.options.map((o, i) => h('li', { class: i === g.solution ? 'correct' : '' }, h('span.letter', LETTERS[i]), h('span', o), i === g.solution && h('span.tick', { 'aria-label': 'richtig' }, '✓'))))
+      ? h('ol.gm-options', { class: g.phase === 'reveal' ? 'resolved' : '' }, q.options.map((o, i) => h('li', { class: i === g.solution ? 'correct' : '' },
+        h('span.badge', LETTERS[i]),
+        h('span.option-text', o, i === g.solution && h('span.right-tag', 'Richtig')),
+        picked(s, i))))
       : h('p.solution', 'Lösung: ', h('strong', g.solution)),
-    g.answers?.length > 0 && h('ul.answers', g.answers.map((a) => h('li', { class: a.correct === true ? 'ok' : a.correct === false ? 'no' : '' },
-      h('span', h('strong', nameOf(s, a.playerId)), ' ', show(q, a.value)),
-      g.phase === 'judging' && judge(a.playerId)))),
-    attempts(s),
+    notes(s, (a) => g.phase === 'judging' && judge(a.playerId, a.correct)),
     h('div.control', control(s)));
 }
 

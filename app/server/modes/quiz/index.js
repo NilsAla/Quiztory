@@ -77,13 +77,13 @@ export const quizMode = {
   deadline(game, content) {
     if (game.over || game.phase !== 'question') return null;
     const q = current(game, content);
-    const times = [inputOf(q).deadline?.(game), reveal.deadline(game, q)].filter((t) => t != null);
+    const times = [inputOf(q).deadline?.(game, q), reveal.deadline(game, q)].filter((t) => t != null);
     return times.length ? Math.min(...times) : null;
   },
 
   expire(game, content, ctx) {
     const q = current(game, content);
-    const at = inputOf(q).deadline?.(game);
+    const at = inputOf(q).deadline?.(game, q);
     if (at != null && ctx.now >= at) inputOf(q).expire(game, q, ctx);
     quizMode.sync(game, content, ctx);
   },

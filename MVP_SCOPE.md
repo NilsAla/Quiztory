@@ -37,7 +37,8 @@ Vollständig GM-gesteuert (D007). Der GM ist reiner Moderator.
 Nur der **Quiz-Modus** (D012):
 - Fragetyp pro Frage: feste Optionen oder offen
 - Eingabearten: verdeckt für alle, Buzzer, Reihum
-- Buzzer mit 3-Sekunden-Timer, für alle sichtbar (D029)
+- Buzzer mit Timer, für alle sichtbar (D029), Zeit pro Frage
+  einstellbar (D039)
 - Punkte pro Frage, Abzugsregel bei Buzzer/Reihum
 - Punkte-Overlay und Leaderboard (D033, D034)
 - Nur Text [Annahme]
@@ -81,7 +82,7 @@ sie nicht sehen dürfen.
 10. Ein getrennter Spieler kann sich wieder verbinden und behält
     seinen Punktestand.
 11. Fällt der GM aus, pausiert das Spiel, bis er zurück ist.
-12. Nur wer zuerst buzzert, kann antworten. Nach 3 Sekunden oder einer
+12. Nur wer zuerst buzzert, kann antworten. Nach Ablauf der Zeit oder einer
     falschen Antwort ist der Buzzer für die anderen wieder frei.
 13. Reihum gibt eine falsch beantwortete Frage an die nächste Person.
 14. Nach der letzten Frage erscheint das Leaderboard; Punktgleiche

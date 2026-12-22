@@ -239,3 +239,17 @@ Das zeitgesteuerte Aufdecken ist eine weitere Ausnahme von D026.
 Wer zuerst buzzert, sagt die Antwort laut. Der Quizmaster tippt auf
 richtig oder falsch. Grund: Eingetippte Antworten sind zu uneindeutig.
 Der 3-Sekunden-Timer (D029) gilt weiter für Antworten zum Antippen.
+
+---
+
+# Entscheidungen vom 23.12.2026
+
+## D039 – Antwortzeit nach dem Buzzern pro Frage
+Der Ersteller stellt die Zeit pro Frage mit einem Schieberegler ein.
+Ersetzt die festen 3 Sekunden aus D029. Ohne Änderung bleibt es bei den
+bisherigen Werten.
+
+## D040 – Farben und Namen bei den Antworten
+Farbe hat bei Antworten immer eine Bedeutung: Grün ist richtig, Rot ist
+die eigene falsche Wahl, Grau der Rest. Wer was gewählt hat, steht als
+Namens-Pill direkt in der Antwort.

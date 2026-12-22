@@ -52,12 +52,13 @@ gespeichert (D008).
 
 - [Bestätigt] Wer zuerst drückt, darf antworten. Alle anderen sind
   solange gesperrt.
-- [Bestätigt] Danach bleiben 3 Sekunden, um am Handy zu antworten. Alle
+- [Bestätigt] Danach läuft die pro Frage eingestellte Zeit (D039),
+  voreingestellt 3 Sekunden, um am Handy zu antworten. Alle
   sehen den Timer (D029).
 - [Bestätigt] Falsche oder keine Antwort: Der Buzzer wird für die
   anderen wieder frei.
-- [Annahme] Beim Eintippen sind es 15 Sekunden. Mündlich gibt es keinen
-  Timer.
+- [Annahme] Beim Eintippen sind 15 Sekunden voreingestellt. Mündlich gibt
+  es ohne Einstellung kein Limit; mit Limit ist der Timer nur eine Anzeige.
 - [Annahme] Während jemand gebuzzert hat, hält das Aufdecken eines
   Bildes an.
 - [Bestätigt] Antwortet jemand falsch, darf eine andere Person

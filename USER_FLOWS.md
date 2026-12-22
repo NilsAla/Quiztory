@@ -54,7 +54,7 @@ Maximal 4 Spieler plus GM in v1.0.
 2. Spieler antworten je nach Eingabeart:
    - Verdeckt: alle antworten, GM sieht Hinweis "alle haben
      geantwortet", beendet die Phase und löst auf.
-   - Buzzer: Der Erste hat 3 Sekunden zum Antworten, alle sehen den
+   - Buzzer: Der Erste hat die eingestellte Zeit zum Antworten, alle sehen den
      Timer. Danach ist der Buzzer für die anderen wieder frei.
      Optional Punktabzug.
    - Reihum: Person an der Reihe antwortet; bei Fehler bekommt die

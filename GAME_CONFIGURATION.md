@@ -54,12 +54,11 @@ Im Quiz v1.0 pro Frage wählbar (D025):
 Im Quiz v1.0 pro Frage:
 - Punktwert (fest, GM ändert ihn nicht)
 - Buzzer/Reihum: kein Abzug oder Abzug in Höhe des Punktwerts
+- Buzzer: Antwortzeit nach dem Buzzern, pro Frage per Regler (D039)
 - Verdeckt: Antwort änderbar ja/nein
 
 Plattformweite Werte (konfigurierbar, nicht im Code fest):
 - Maximale Spielerzahl (v1.0: 4 plus GM)
-- Antwortzeit nach dem Buzzern (3 Sekunden, bei offenen Fragen
-  15 Sekunden [Annahme])
 
 Spielende, Gleichstand und Punkteanzeige: D033, D034.
 

@@ -23,8 +23,8 @@ export const config = {
   reveal: { stages: 24 }, // Schritte beim Aufdecken eines Bildes
 
   buzzer: {
-    optionsMs: 3_000, // Antwort antippen
-    openMs: 15_000,   // Antwort eintippen
-    graceMs: 400,     // Ausgleich für die Übertragungszeit
+    // Antwortzeit, wenn die Frage nichts anderes festlegt. 0: kein Limit
+    seconds: { options: 3, open: 15, spoken: 0 },
+    graceMs: 400, // Ausgleich für die Übertragungszeit
   },
 };

@@ -18,7 +18,7 @@ const newQuestion = (last) => ({
 
 const HINTS = {
   all: 'Alle antworten verdeckt. Du schließt ab, wenn du so weit bist.',
-  buzzer: 'Wer zuerst buzzert, hat 3 Sekunden (beim Eintippen 15). Danach ist der Buzzer für die anderen wieder frei.',
+  buzzer: 'Wer zuerst buzzert, darf antworten. Ist es falsch oder die Zeit um, ist der Buzzer für die anderen wieder frei.',
   turns: 'Einer ist dran. Liegt er falsch, bekommt der Nächste dieselbe Frage.',
 };
 
@@ -30,6 +30,7 @@ const EFFECTS = {
   top: 'Von oben aufdecken', bottom: 'Von unten aufdecken', left: 'Von links aufdecken', right: 'Von rechts aufdecken',
   blur: 'Unscharf, wird klarer', none: 'Sofort ganz zeigen',
 };
+const ANSWER_SECONDS = { options: 3, open: 15, spoken: 0 }; // wie in server/config.js
 const SLOW = 60;
 const FAST = 5;
 
@@ -41,6 +42,30 @@ const change = (fn, redraw = false) => (e) => {
 
 const select = (props, value, hide = []) =>
   h('select', props, Object.entries(INPUT_NAMES).filter(([key]) => !hide.includes(key)).map(([key, name]) => h('option', { value: key, selected: key === value }, name)));
+
+/** Regler für die Zeit nach dem Buzzern. Mündlich steht ganz rechts für "kein Limit". */
+function answerTime(q, k) {
+  const { content: c, settings: s } = q;
+  if (s.input !== 'buzzer') return null;
+  const spoken = c.kind === 'spoken';
+  const NONE = 61;
+  const text = (n) => (n === 0 ? 'Kein Limit, du entscheidest' : `${n} Sekunden`);
+  const value = s.answerSeconds ?? ANSWER_SECONDS[c.kind];
+  const label = h('output', { id: `${k}-time-text`, class: 'time-value' }, text(value));
+  return h('div.answer-time',
+    h('div.time-head', h('label', { for: `${k}-time` }, 'Zeit zum Antworten nach dem Buzzern'), label),
+    h('div.speed', h('span', '2 s'),
+      h('input', {
+        id: `${k}-time`, type: 'range', min: 2, max: spoken ? NONE : 60, step: 1, value: value || NONE,
+        'aria-describedby': `${k}-time-text`,
+        oninput: change((t) => {
+          s.answerSeconds = t.valueAsNumber === NONE ? 0 : t.valueAsNumber;
+          label.textContent = text(s.answerSeconds);
+        }),
+      }),
+      h('span', spoken ? 'kein Limit' : '60 s')),
+    spoken && value > 0 && h('p.hint', 'Den Timer sehen alle. Ist er abgelaufen, entscheidest trotzdem du.'));
+}
 
 function pictureFields(q, k) {
   const { content: c, settings: s } = q;
@@ -55,6 +80,7 @@ function pictureFields(q, k) {
       // Bei noch leeren Antworten passt mündlich mit Buzzer am besten.
       if (first && !c.solution && c.options.every((o) => !o)) {
         c.kind = 'spoken';
+        delete s.answerSeconds;
         if (s.input === 'all') s.input = 'buzzer';
       }
       dirty = true;
@@ -136,6 +162,7 @@ function questionCard(q, i) {
       h('div', h('label', { for: `${k}-kind` }, 'Antwortform'),
         h('select', { id: `${k}-kind`, onchange: change((t) => {
           c.kind = t.value;
+          delete s.answerSeconds; // Eintippen braucht mehr Zeit als Antippen
           if (c.kind === 'spoken' && s.input === 'all') s.input = 'buzzer';
         }, true) },
           h('option', { value: 'options', selected: c.kind === 'options' }, 'Zur Auswahl'),
@@ -146,6 +173,7 @@ function questionCard(q, i) {
       h('div', h('label', { for: `${k}-points` }, 'Punkte'),
         h('input', { id: `${k}-points`, type: 'number', min: 1, max: 100000, step: 1, value: s.points, inputMode: 'numeric', oninput: change((t) => { s.points = t.valueAsNumber; }) }))),
     h('p.hint', c.kind === 'spoken' ? SPOKEN[s.input] : HINTS[s.input]),
+    answerTime(q, k),
     answers(q, k),
     s.input === 'all'
       ? h('label.check', h('input', { type: 'checkbox', id: `${k}-editable`, checked: s.editable, onchange: change((t) => { s.editable = t.checked; }) }), 'Spieler dürfen ihre Antwort noch ändern')
