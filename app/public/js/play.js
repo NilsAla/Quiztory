@@ -1,6 +1,6 @@
 import { api, busy, formatNumber, h, LETTERS, mount } from './common.js';
 import { intro } from './intro.js';
-import { picture } from './picture.js';
+import { credit, picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
 import { follow, soundReady, unlock } from './sound.js';
@@ -154,6 +154,7 @@ function draw(s) {
     g.phase === 'intro' ? h('section.play-area', intro(s), soundButton(s), buzzerButton(s)) : h('section.play-area', { class: g.question.options?.length > 4 || (g.image && g.question.options) ? 'compact' : '' },
       h('h1.question-text', g.question.text),
       picture(s.code, g),
+      credit(g.credit),
       h('div.live-line', { 'aria-live': 'polite' }, statusLine(s)),
       timer(s),
       soundButton(s),

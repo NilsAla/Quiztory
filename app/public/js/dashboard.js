@@ -51,7 +51,7 @@ async function load() {
           h('button.btn.danger', { onclick: remove(`/api/rounds/${r.id}`, `Runde „${r.title}“ (${r.code}) löschen? Das lässt sich nicht rückgängig machen.`) }, 'Löschen')))))),
 
     h('section.card',
-      h('div.section-head', h('h1', 'Deine Quizze'), h('a.btn.primary', { href: '/quiz/neu' }, 'Neues Quiz')),
+      h('div.section-head', h('h1', 'Deine Quizze'), h('div.actions', h('a.btn', { href: '/ki' }, 'Mit KI erstellen'), h('a.btn.primary', { href: '/quiz/neu' }, 'Neues Quiz'))),
       quizzes.length
         ? h('ul.rows', quizzes.map((q) => h('li',
           h('div.info', h('strong', q.title), h('span.muted', plural(q.questions, 'Frage', 'Fragen'), ' · ', date.format(q.updatedAt), ' · ', q.public ? 'Für alle Gamemaster' : 'Privat')),

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -17,11 +18,11 @@ const question = (input, extra = {}) => ({
   settings: { input, points: 100, ...extra },
 });
 
-async function setup(t) {
+async function setup(t, extra = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quiztory-'));
   const ctx = { dataDir };
   ctx.boot = async () => {
-    ctx.app = createApp({ ...config, dataDir, publicUrl: '', trustProxy: false });
+    ctx.app = createApp({ ...config, ai: { ...config.ai, key: '' }, ...extra, dataDir, publicUrl: '', trustProxy: false });
     await new Promise((r) => ctx.app.server.listen(0, '127.0.0.1', r));
     ctx.host = `127.0.0.1:${ctx.app.server.address().port}`;
   };
@@ -409,4 +410,126 @@ test('Öffentliche Quizze: andere dürfen spielen, aber nicht bearbeiten; privat
   assert.equal((await eva.req('POST', `/api/rounds/${round.id}/restart`)).status, 200);
   assert.equal((await eva.req('GET', '/api/rounds')).body[0].title, 'Offen');
   assert.deepEqual((await eva.req('GET', '/api/quizzes')).body, []);
+});
+
+/** Nachbau von Gemini und Wikimedia, damit Tests ohne Netz und Schlüssel laufen. */
+async function fakeWeb(t) {
+  const jpg = await sharp({ create: { width: 300, height: 200, channels: 3, background: 'teal' } }).jpeg().toBuffer();
+  const web = { asked: [], questions: [], fail: null };
+  const server = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    const url = new URL(req.url, 'http://x');
+    const json = (data, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+    if (url.pathname === '/models') {
+      const m = (id, methods = ['generateContent']) => ({ name: `models/${id}`, displayName: id.toUpperCase(), supportedGenerationMethods: methods });
+      return json({ models: [m('gemini-test-flash'), m('gemini-test-pro'), m('gemini-test-image'), m('gemini-embedding', ['embedContent']), m('andere-ki')] });
+    }
+    if (url.pathname.endsWith(':generateContent')) {
+      web.asked.push({ path: url.pathname, search: url.search, key: req.headers['x-goog-api-key'], body: JSON.parse(body) });
+      if (web.fail) return json(web.fail.data ?? {}, web.fail.status);
+      return json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'grübel', thought: true }, { text: JSON.stringify({ title: 'Tiere', questions: web.questions }) }] } }] });
+    }
+    if (url.pathname === '/wikipedia') {
+      web.titles = url.searchParams.get('titles');
+      return json({ query: {
+        normalized: [{ from: 'koala', to: 'Koala' }], redirects: [{ from: 'Beutelbär', to: 'Koala' }],
+        pages: [{ title: 'Koala', pageimage: 'Koala_1.jpg' }, { title: 'Unfrei', pageimage: 'Unfrei.jpg' }, { title: 'Nichts', missing: true }],
+      } });
+    }
+    if (url.pathname === '/commons') {
+      const image = (extmetadata) => [{ thumburl: `https://bilder.test/koala.jpg`, descriptionurl: 'https://commons.test/Koala', extmetadata }];
+      return json({ query: { pages: [
+        { title: 'File:Koala 1.jpg', imageinfo: image({ Artist: { value: '<a href="x">Di&amp;Li</a>' }, LicenseShortName: { value: 'CC BY-SA 3.0' } }) },
+        { title: 'File:Unfrei.jpg', imageinfo: image({}) },
+      ] } });
+    }
+    res.end();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  // Bilder kommen im Echtbetrieb per HTTPS von Wikimedia, hier abgefangen.
+  const real = globalThis.fetch;
+  globalThis.fetch = (url, options) => (String(url).startsWith('https://bilder.test/') ? Promise.resolve(new Response(jpg)) : real(url, options));
+  t.after(() => { globalThis.fetch = real; });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  web.ai = { ...config.ai, key: 'geheimer-schluessel', geminiUrl: base, wikipediaUrl: `${base}/wikipedia`, commonsUrl: `${base}/commons`, imageHost: 'bilder.test', perHour: 4 };
+  return web;
+}
+const aiQuestion = (type, extra) => ({ type, question: `Frage ${Math.random()}?`, answer: 'Richtig', wrong: ['F1', 'F2', 'F3'], number: 0, article: '', pictureIsQuestion: false, ...extra });
+
+test('KI-Quiz: Modelle, Fragearten, Bilder mit Quelle, Schlüssel bleibt geheim', async (t) => {
+  const web = await fakeWeb(t);
+  const ctx = await setup(t, { ai: web.ai });
+  const nils = browser(ctx); const eva = browser(ctx);
+  await nils.req('POST', '/api/login', { name: 'nils', password: secret('nils') });
+  await eva.req('POST', '/api/login', { name: 'eva', password: secret('eva') });
+  assert.equal((await browser(ctx).req('GET', '/api/ai')).status, 401);
+  const info = await nils.req('GET', '/api/ai');
+  assert.deepEqual(info.body.models.map((m) => m.id), ['gemini-test-flash', 'gemini-test-pro']);
+  assert.ok(!info.buffer.includes('geheimer'));
+
+  const wishes = { topic: 'Tiere', count: 5, kinds: ['options', 'estimate', 'buzzer'], level: 'normal', difficulty: 'medium', pictures: true, model: 'gemini-test-pro' };
+  for (const bad of [{ topic: ' ' }, { count: 99 }, { kinds: [] }, { kinds: ['toString'] }, { level: 'x' }, { model: '../../boese' }]) {
+    assert.equal((await nils.req('POST', '/api/ai/jobs', { ...wishes, ...bad })).status, 400, JSON.stringify(bad));
+  }
+  const generate = async (extra = {}) => {
+    const { body } = await nils.req('POST', '/api/ai/jobs', { ...wishes, ...extra });
+    if (!body.job) return body;
+    for (;;) {
+      const state = (await nils.req('GET', `/api/ai/jobs/${body.job}`)).body;
+      if (state.status !== 'running') return { ...state, job: body.job };
+      await new Promise((r) => setTimeout(r, 30));
+    }
+  };
+
+  web.questions = [
+    aiQuestion('options', { article: 'koala' }),
+    aiQuestion('estimate', { number: 330, article: 'Unfrei' }),       // Bild ohne Lizenz: Frage ohne Bild
+    aiQuestion('buzzer', { article: 'Beutelbär', pictureIsQuestion: true }),
+    aiQuestion('buzzer', { article: 'Nichts', pictureIsQuestion: true }), // Bilderrätsel ohne Bild fällt weg
+    aiQuestion('options', { wrong: ['Richtig', 'x', 'y'] }),           // doppelte Antwort fällt weg
+    aiQuestion('unsinn', { answer: '' }), null,
+  ];
+  const made = await generate();
+  assert.equal(made.status, 'done'); assert.equal(made.missing, 2);
+  assert.equal((await eva.req('GET', `/api/ai/jobs/${made.job}`)).status, 404);
+  const [asked] = web.asked;
+  assert.equal(asked.path, '/models/gemini-test-pro:generateContent');
+  assert.equal(asked.key, 'geheimer-schluessel'); assert.equal(asked.search, '');
+  const quiz = (await nils.req('GET', `/api/quizzes/${made.quizId}`)).body;
+  assert.equal(quiz.public, false);
+  const [a, b, c] = quiz.content.questions;
+  assert.equal(quiz.content.questions.length, 3);
+  assert.equal(a.content.options[a.content.correct], 'Richtig'); assert.equal(a.content.options.length, 4);
+  assert.deepEqual(a.content.image.credit, { author: 'Di&Li', license: 'CC BY-SA 3.0', source: 'https://commons.test/Koala' });
+  assert.equal(b.content.solution, 330); assert.equal(b.content.image, undefined);
+  assert.deepEqual([c.content.kind, c.settings.input, c.settings.effect.type], ['spoken', 'buzzer', 'blur']);
+
+  // Die Quelle könnte die Lösung verraten: Spieler sehen sie erst nach dem Auflösen.
+  const { code } = (await nils.req('POST', '/api/rounds', { quizId: quiz.id })).body;
+  const host = await nils.socket(code, true);
+  const anna = await joinAs(ctx, code, 'Anna');
+  host.send('start'); host.send('open', { index: 0 });
+  await anna.ws.until((s) => s.state?.game?.phase === 'question');
+  assert.ok(!anna.ws.raw.includes('Koala'));
+  host.send('close');
+  await anna.ws.until((s) => s.state.game.phase === 'reveal');
+  assert.equal(anna.ws.state.game.credit.author, 'Di&Li');
+
+  web.fail = { status: 429 };
+  assert.match((await generate()).error, /Kontingent/);
+  web.fail = { status: 400, data: { error: { details: [{ reason: 'API_KEY_INVALID' }] } } };
+  assert.match((await generate()).error, /Schlüssel/);
+  web.fail = null; web.questions = [];
+  assert.match((await generate()).error, /keine brauchbare/);
+  assert.match((await generate()).error, /Zu viele/); // Grenze pro Stunde
+});
+
+test('KI-Quiz: ohne Schlüssel sauber abgeschaltet', async (t) => {
+  const ctx = await setup(t);
+  const nils = browser(ctx);
+  await nils.req('POST', '/api/login', { name: 'nils', password: secret('nils') });
+  assert.deepEqual((await nils.req('GET', '/api/ai')).body, { enabled: false, models: [] });
+  assert.match((await nils.req('POST', '/api/ai/jobs', {})).body.error, /kein Gemini-Schlüssel/);
 });

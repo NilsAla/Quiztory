@@ -1,6 +1,6 @@
 import { api, busy, formatNumber, h, INPUT_NAMES, LETTERS, mount, plural, toast } from './common.js';
 import { intro } from './intro.js';
-import { picture } from './picture.js';
+import { credit, picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
 import { follow, soundReady, unlock } from './sound.js';
@@ -141,6 +141,7 @@ function question(s) {
     g.phase === 'intro' && [intro(s), songPanel(s), h('div.control', control(s)), h('p.muted', 'Nur du siehst die Frage schon:')],
     h('h1.question-text', q.text),
     picture(s.code, g, { gm: true }),
+    credit(g.credit),
     g.phase !== 'intro' && g.image && g.image.effect !== 'none' && h('p.muted.reveal-state', revealState(g)),
     q.kind === 'options'
       ? h('ol.gm-options', { class: g.phase === 'reveal' ? 'resolved' : '' }, q.options.map((o, i) => h('li', { class: i === g.solution ? 'correct' : '' },

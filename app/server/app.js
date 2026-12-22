@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
+import { generatorService } from './ai/generator.js';
 import { UserError } from './errors.js';
 import { limiter } from './limiter.js';
 import { mediaStore } from './media.js';
@@ -18,6 +19,7 @@ const PAGES = [
   [/^\/$/, 'index.html'],
   [/^\/quizze$/, 'dashboard.html'],
   [/^\/quiz\/[\w-]+$/, 'editor.html'],
+  [/^\/ki$/, 'ai.html'],
   [/^\/leiten\/[\w-]+$/, 'host.html'],
   [/^\/r\/[^/]+$/, 'play.html'],
 ];
@@ -35,6 +37,7 @@ export function createApp(config) {
   const folders = ['quizzes', 'rounds'].map((f) => path.join(config.dataDir, f));
   const quizzes = quizService(collection(folders[0]), { media, songs });
   const rounds = roundService({ store: collection(folders[1]), quizzes, config });
+  const generator = generatorService({ config: config.ai, quizzes, media });
   const cleanup = () => {
     for (const store of [media, songs]) {
       try { store.cleanup(folders); } catch (err) { console.error(`Aufräumen der Medien: ${err.message}`); }
@@ -146,6 +149,10 @@ export function createApp(config) {
     ['GET', /^\/api\/quizzes\/([\w-]+)$/, (req, res, id) => quizzes.get(id, requireUser(req))],
     ['PUT', /^\/api\/quizzes\/([\w-]+)$/, async (req, res, id) => quizzes.update(id, requireUser(req), await body(req))],
     ['DELETE', /^\/api\/quizzes\/([\w-]+)$/, (req, res, id) => (quizzes.remove(id, requireUser(req)), {})],
+
+    ['GET', /^\/api\/ai$/, async (req) => (requireUser(req), generator.info())],
+    ['POST', /^\/api\/ai\/jobs$/, async (req) => generator.start(requireUser(req), await body(req))],
+    ['GET', /^\/api\/ai\/jobs\/([\w-]+)$/, (req, res, id) => generator.status(id, requireUser(req))],
 
     ['POST', /^\/api\/images$/, async (req) => {
       const user = requireUser(req);
@@ -355,6 +362,7 @@ export function createApp(config) {
     close() {
       clearInterval(ping);
       clearInterval(daily);
+      generator.stop();
       rounds.stop();
       for (const ws of wss.clients) ws.terminate();
       return new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); });

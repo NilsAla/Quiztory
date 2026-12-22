@@ -3,6 +3,7 @@ import { validate, LIMITS } from './validate.js';
 import { all } from './inputs/all.js';
 import { buzzer } from './inputs/buzzer.js';
 import { turns } from './inputs/turns.js';
+import * as generate from './generate.js';
 import { reveal } from './reveal.js';
 import { song } from './song.js';
 
@@ -78,6 +79,7 @@ function handle(game, content, ctx, actor, action) {
 export const quizMode = {
   manifest: { id: 'quiz', name: 'Quiz', inputs: Object.keys(inputs), limits: LIMITS },
   validate,
+  generate,
 
   start(content, ctx) {
     const game = { scores: Object.fromEntries(ctx.players.map((p) => [p.id, 0])), turnNext: 0, over: false };
@@ -153,6 +155,7 @@ export const quizMode = {
       song: song.view(game, q, ctx),
       solution: showSolution ? (kind === 'options' ? q.content.correct : q.content.solution) : null,
       image: secret ? null : reveal.view(game, q),
+      credit: (showSolution && q.content.image?.credit) || null, // der Dateiname könnte die Lösung verraten
       attempts: game.attempts,
       ...inputOf(q).view(game, q, ctx, viewer),
     };

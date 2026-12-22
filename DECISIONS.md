@@ -277,3 +277,9 @@ bekommt die Punkte.
 
 ## D045 – Quizze privat oder für alle Gamemaster
 Pro Quiz einstellbar. Öffentliche Quizze können alle Accounts spielen.
+
+## D046 – Quizze mit KI erstellen
+Gamemaster geben Thema, Wissensstand und Schwierigkeit an, Google Gemini
+schreibt die Fragen: Multiple Choice, Schätzen und Buzzer, mit Bildern,
+ohne Musik. Das Modell ist in der Oberfläche wählbar. Der Gemini-Schlüssel
+gehört dem Betreiber.

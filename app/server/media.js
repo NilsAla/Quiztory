@@ -44,7 +44,8 @@ export function mediaStore(dataDir) {
   }
 
   return {
-    async add(owner, data) {
+    /** credit: Urheber und Lizenz bei fremden Bildern. */
+    async add(owner, data, { credit } = {}) {
       if (!isImage(data)) throw new UserError('Das ist kein Bild. Möglich sind JPG, PNG, WebP und GIF.');
       const id = randomUUID();
       let out;
@@ -58,7 +59,7 @@ export function mediaStore(dataDir) {
       } catch {
         throw new UserError('Dieses Bild lässt sich nicht lesen.');
       }
-      const image = { id, owner, width: out.info.width, height: out.info.height };
+      const image = { id, owner, width: out.info.width, height: out.info.height, ...(credit && { credit }) };
       fs.mkdirSync(dir(id), { mode: 0o700 });
       fs.writeFileSync(path.join(dir(id), 'full.webp'), out.data, { mode: 0o600 });
       writeJson(path.join(dir(id), 'info.json'), image);

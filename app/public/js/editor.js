@@ -1,4 +1,5 @@
 import { api, busy, formatNumber, h, INPUT_NAMES, LETTERS, mount, toast } from './common.js';
+import { credit } from './picture.js';
 import { uploadImage, uploadSong } from './upload.js';
 
 const app = document.getElementById('app');
@@ -101,7 +102,7 @@ function pictureFields(q, k) {
   const speed = (seconds) => `${seconds} Sekunden bis zum ganzen Bild`;
   const label = h('output', { id: `${k}-speed-text`, class: 'hint' }, speed(s.effect.seconds));
   return h('div.picture-edit',
-    h('img.thumb', { src: `/api/images/${c.image.id}`, alt: 'Bild zur Frage' }),
+    h('div.thumb-box', h('img.thumb', { src: `/api/images/${c.image.id}`, alt: 'Bild zur Frage' }), credit(c.image.credit)),
     h('div.picture-settings',
       h('label', { for: `${k}-effect` }, 'Wie erscheint das Bild?'),
       h('select', { id: `${k}-effect`, onchange: change((t) => { s.effect.type = t.value; }, true) },

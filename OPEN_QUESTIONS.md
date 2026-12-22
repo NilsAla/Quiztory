@@ -48,6 +48,12 @@ Bilder und mündliche Antworten (v2):
 - [ ] [Annahme] Die eigene Wahl ist bis zum Auflösen gelb.
 - [ ] [Annahme] Schätzfragen (D044): Bei gleichem Abstand bekommen alle
       davon die vollen Punkte. Es antworten immer alle gleichzeitig.
+- [ ] [Annahme] KI-Quizze (D046): Alle Accounts dürfen den Schlüssel
+      benutzen, höchstens 20 Quizze pro Account und Stunde, 3 bis 30 Fragen.
+      Fertige Quizze sind privat und werden vor dem Spielen geprüft.
+- [ ] [Annahme] KI-Bilder sind Hauptbilder aus Wikipedia mit freier Lizenz.
+      Urheber und Lizenz stehen beim Bild, für Spieler ab dem Auflösen.
+- [ ] Soll es später auch einen KI-Quizmaster geben, der live leitet?
 - [ ] [Annahme] Öffentliche Quizze (D045) kann nur der Besitzer bearbeiten
       und löschen. Neue und bestehende Quizze sind erst mal privat.
 - [ ] [Annahme] Songs (D042): 1 bis 30 Sekunden pro Klick, voreingestellt 5;

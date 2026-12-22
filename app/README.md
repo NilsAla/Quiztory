@@ -79,6 +79,34 @@ Update (laufende Runden gehen danach weiter):
     cd app && sudo npm ci --omit=dev
     sudo systemctl restart quiztory
 
+## KI-Quizze
+
+Dafür braucht der Server einen Gemini-Schlüssel (aus Google AI Studio). Er
+liegt in einer eigenen Datei, die nur root lesen kann, nicht im Git und
+nicht im Browser:
+
+    sudo touch /etc/quiztory.env && sudo chmod 600 /etc/quiztory.env
+    sudo nano /etc/quiztory.env
+
+Hinein kommt eine Zeile:
+
+    GEMINI_API_KEY=dein-schluessel
+
+Dann `sudo systemctl edit quiztory` öffnen und eintragen:
+
+    [Service]
+    EnvironmentFile=/etc/quiztory.env
+
+Zum Schluss `sudo systemctl restart quiztory`. Ohne Schlüssel läuft alles
+andere normal weiter.
+
+Jedes KI-Quiz verbraucht Kontingent oder Guthaben des Schlüssels, alle
+Accounts dürfen ihn benutzen. Die Grenze pro Stunde steht in
+`server/config.js`. An Google gehen nur Thema und Einstellungen. Bilder holt
+der Server von Wikipedia und Wikimedia Commons.
+
+## nginx statt Caddy
+
 Mit nginx statt Caddy müssen `Host`, `X-Forwarded-For`,
 `X-Forwarded-Proto` und die WebSocket-Header (`Upgrade`, `Connection`)
 weitergereicht werden. Bilder verkleinert der Browser vor dem Hochladen auf
@@ -94,6 +122,8 @@ nginx reicht also.
 | `PUBLIC_URL` | aus der Anfrage | Adresse für Link und QR-Code |
 | `TRUST_PROXY` | aus | `1`, wenn ein eigener Proxy davor steht |
 | `DATA_DIR` | `app/data` | Ablage für Accounts, Quizze, Runden, Bilder und Songs |
+| `GEMINI_API_KEY` | leer | Schaltet KI-Quizze ein |
+| `WIKIMEDIA_CONTACT` | leer | Freiwillige Kontaktangabe bei Bildabrufen |
 
 Spielwerte wie Spielerzahl und Buzzer-Zeit stehen in `server/config.js`.
 
@@ -111,6 +141,8 @@ gehört nicht ins Git-Repo. Es darf nur ein Serverprozess gleichzeitig laufen.
 - `server/modes/index.js`: Register der Spielmodi samt Schnittstelle
 - `server/modes/quiz/`: Quiz-Modus, je Antwortart eine Datei in `inputs/`,
   Aufdecken in `reveal.js`
+- `server/ai/`: Gemini, Bildersuche, Ablauf der KI-Quizze. Was die KI
+  schreiben soll, steht in `server/modes/quiz/generate.js`
 - `server/media.js`: Bilder annehmen und Aufdeckstufen berechnen
 - `public/`: Oberfläche ohne Build-Schritt
 

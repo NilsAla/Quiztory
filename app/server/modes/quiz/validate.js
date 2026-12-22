@@ -53,7 +53,7 @@ function question(raw, i, { findImage, findSong }) {
   if (c.image) {
     const image = findImage(c.image.id);
     if (!image) throw new UserError(`${label}Das Bild gibt es nicht mehr. Lade es neu hoch.`);
-    content.image = { id: image.id, width: image.width, height: image.height };
+    content.image = { id: image.id, width: image.width, height: image.height, ...(image.credit && { credit: image.credit }) };
     const type = oneOf(s.effect?.type ?? 'none', EFFECTS, `${label}Bildeffekt`);
     const seconds = type === 'none' ? 20 : s.effect.seconds;
     if (!Number.isInteger(seconds) || seconds < LIMITS.minSeconds || seconds > LIMITS.maxSeconds) {

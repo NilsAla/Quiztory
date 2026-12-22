@@ -1,6 +1,6 @@
 # TODO – Quiztory
 
-Stand: 22.12.2026
+Stand: 23.12.2026
 Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 
 ## Phase 1 – Konzept und Planung
@@ -42,6 +42,8 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 - [x] Song-Fragen (D042)
 - [x] Schätzfragen (D044)
 - [x] Quizze privat oder für alle Gamemaster (D045)
+- [x] Quizze mit KI erstellen (D046)
+- [ ] KI-Quizze mit echtem Gemini-Schlüssel ausprobieren
 - [ ] [Vorschlag] Mehr als 4 Spieler testen
 
 ## Danach
@@ -54,6 +56,5 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 - [ ] Weitere Modi und Effekte
 - [ ] Teams
 - [ ] Spiele teilen und kopieren
-- [ ] Generatoren für Fragen
 - [ ] Experimentiermodus
 - [ ] Erweiterte Statistiken

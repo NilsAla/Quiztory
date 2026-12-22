@@ -171,6 +171,16 @@ label.file:focus-within { outline: 3px solid #2f8fe0; outline-offset: 2px; }
 .segmented button[aria-pressed=true] { background: var(--ink); color: #fff; }
 .segmented button:focus-visible { outline-offset: -4px; }
 
+/* KI-Quiz */
+.ai-step { font-size: 1.15rem; font-weight: 650; }
+.busy .bar { width: 35%; border-radius: inherit; animation: busy 1.6s ease-in-out infinite alternate; }
+@keyframes busy { to { transform: translateX(186%); } }
+@media (prefers-reduced-motion: reduce) { .busy .bar { width: 100%; animation: none; opacity: .5; } }
+.credit { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+.play .credit { color: #c3cfd0; }
+.credit a { color: inherit; }
+.thumb-box { display: grid; gap: 6px; align-content: start; }
+
 /* Ankündigung vor jeder Frage */
 .intro { display: grid; gap: 6px; }
 .intro-lead { font-weight: 650; opacity: .8; }

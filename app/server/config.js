@@ -26,6 +26,17 @@ export const config = {
 
   song: { leadMs: 800 }, // Zeit zum Laden, bevor ein Ausschnitt losgeht
 
+  ai: {
+    key: (process.env.GEMINI_API_KEY || '').trim(),
+    perHour: 20, // Quizze je Account und Stunde, schützt vor Überraschungen auf der Rechnung
+    geminiUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    wikipediaUrl: 'https://de.wikipedia.org/w/api.php',
+    commonsUrl: 'https://commons.wikimedia.org/w/api.php',
+    imageHost: 'wikimedia.org',
+    // Wikimedia bittet um eine Kontaktangabe. Sie wird nur mitgeschickt, wenn du sie setzt.
+    userAgent: `QuizImageFetcher/1.0 (${process.env.WIKIMEDIA_CONTACT || 'self-hosted quiz app'}; bot) node`,
+  },
+
   buzzer: {
     // Antwortzeit, wenn die Frage nichts anderes festlegt. 0: kein Limit
     seconds: { options: 3, open: 15, spoken: 0 },

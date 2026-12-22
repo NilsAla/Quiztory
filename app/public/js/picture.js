@@ -55,3 +55,7 @@ async function load(view, code, index, image, stage, gm) {
   }
   img.animate(frames, { duration, easing: 'linear' }).finished.then(clean, clean);
 }
+
+/** Namensnennung bei fremden Bildern. */
+export const credit = (c) => c && h('p.credit', `Bild: ${c.author}, ${c.license}`,
+  c.source && [', ', h('a', { href: c.source, target: '_blank', rel: 'noreferrer' }, 'Quelle')]);
