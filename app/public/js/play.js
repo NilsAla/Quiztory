@@ -1,0 +1,166 @@
+import { api, busy, h, LETTERS, mount } from './common.js';
+import { countdown, leaderboard, live } from './live.js';
+
+const app = document.getElementById('app');
+const code = decodeURIComponent(location.pathname.split('/')[2]);
+let room;
+let showAll = false;
+const drafts = {}; // Frage-Nummer -> angefangener Text
+
+const nameOf = (s, id) => (id === s.me ? 'Du' : s.players.find((p) => p.id === id)?.name ?? '?');
+const show = (q, value) => (q.kind === 'options' ? `${LETTERS[value]}: ${q.options[value]}` : `„${value}“`);
+
+function scoreOverlay(s) {
+  const me = s.players.find((p) => p.id === s.me);
+  return h('div.score-overlay',
+    h('button.score-chip', { id: 'score', 'aria-expanded': String(showAll), 'aria-label': `${me.score} Punkte, alle anzeigen`, onclick: () => { showAll = !showAll; room.redraw(); } },
+      h('strong', String(me.score)), h('span', 'Punkte')),
+    showAll && h('ul.score-list', [...s.players].sort((a, b) => b.score - a.score).map((p) =>
+      h('li', { class: p.id === s.me ? 'me' : '' }, h('span.name', p.name), h('span', String(p.score))))));
+}
+
+/** Darf ich gerade antworten? */
+function canAnswer(s) {
+  const g = s.game;
+  if (g.phase !== 'question') return false;
+  if (g.question.input === 'buzzer') return g.buzz?.playerId === s.me && g.buzz.answer === null;
+  if (s.paused) return false;
+  if (g.question.input === 'turns') return g.turn?.playerId === s.me && g.turn.answer === null;
+  return !g.answers.length || g.question.editable;
+}
+
+function statusLine(s) {
+  const g = s.game;
+  const q = g.question;
+  const mine = g.attempts.find((a) => a.playerId === s.me);
+
+  if (g.phase === 'reveal') {
+    const won = q.input === 'all' ? g.answers.find((a) => a.playerId === s.me)?.correct : mine?.reason === 'correct';
+    const tried = q.input === 'all' ? g.answers.some((a) => a.playerId === s.me) : mine && mine.reason !== 'skipped';
+    if (won) return h('p.status.good', `Richtig! +${q.points}`);
+    if (tried) return h('p.status.bad', q.penalty ? `Leider falsch, −${q.points}` : 'Leider falsch');
+    return h('p.status', 'Aufgelöst');
+  }
+  if (g.phase === 'judging') return h('p.status', 'Der Quizmaster bewertet die Antworten');
+  if (q.input === 'all') {
+    if (!g.answers.length) return h('p.status', 'Was meinst du?');
+    return h('p.status.good', q.editable ? 'Abgegeben. Du kannst noch ändern.' : 'Abgegeben');
+  }
+  if (q.input === 'buzzer') {
+    if (g.buzz?.answer != null) return h('p.status', `${nameOf(s, g.buzz.playerId)}: ${show(q, g.buzz.answer)}. Der Quizmaster entscheidet.`);
+    if (g.buzz) return h('p.status', { class: g.buzz.playerId === s.me ? 'good' : '' }, g.buzz.playerId === s.me ? 'Du bist dran, schnell!' : `${nameOf(s, g.buzz.playerId)} hat gebuzzert`);
+    if (mine) return h('p.status', 'Du hattest deinen Versuch');
+    return h('p.status', g.attempts.length ? 'Der Buzzer ist wieder frei!' : 'Wer weiß es?');
+  }
+  if (g.turn?.answer != null) return h('p.status', `${nameOf(s, g.turn.playerId)}: ${show(q, g.turn.answer)}. Der Quizmaster entscheidet.`);
+  return g.turn?.playerId === s.me ? h('p.status.good', 'Du bist dran!') : h('p.status', `${nameOf(s, g.turn?.playerId)} ist dran`);
+}
+
+function answerArea(s) {
+  const g = s.game;
+  const q = g.question;
+  const enabled = canAnswer(s);
+  const mine = g.answers?.find((a) => a.playerId === s.me)?.value;
+
+  if (q.kind === 'options') {
+    const wrong = new Set(g.attempts.filter((a) => a.reason === 'wrong').map((a) => a.value));
+    return h('div.tiles', { class: enabled ? '' : 'locked' }, q.options.map((option, i) => {
+      const cls = [`c${i}`];
+      if (g.phase === 'reveal') cls.push(i === g.solution ? 'correct' : 'dim');
+      else if (wrong.has(i)) cls.push('dim');
+      if (mine === i) cls.push('chosen');
+      return h('button.tile', { id: `tile-${i}`, class: cls.join(' '), disabled: !enabled, 'aria-pressed': String(mine === i), onclick: () => room.send('answer', { value: i }) },
+        h('span.letter', LETTERS[i]), h('span', option), g.phase === 'reveal' && i === g.solution && h('span.tick', '✓'));
+    }));
+  }
+  if (g.phase === 'reveal') return h('p.solution', 'Lösung: ', h('strong', g.solution));
+  if (!enabled) return mine !== undefined && h('p.solution', 'Deine Antwort: ', h('strong', mine));
+
+  const input = h('input', {
+    id: `answer-${g.index}`, value: drafts[g.index] ?? mine ?? '', maxLength: 200, autocomplete: 'off',
+    placeholder: 'Deine Antwort', 'aria-label': 'Deine Antwort', oninput: (e) => { drafts[g.index] = e.target.value; },
+  });
+  return h('form.answer-form', { onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) room.send('answer', { value: input.value }); } },
+    input, h('button.btn.primary', mine !== undefined ? 'Ändern' : 'Antworten'));
+}
+
+function buzzerButton(s) {
+  const g = s.game;
+  if (g.question.input !== 'buzzer' || g.phase !== 'question' || canAnswer(s)) return null;
+  const locked = Boolean(g.buzz) || s.paused || g.attempts.some((a) => a.playerId === s.me);
+  const press = () => { room.send('buzz'); room.release(); };
+  // pointerdown statt click: zählt beim Berühren, nicht erst beim Loslassen.
+  return h('button.buzzer', {
+    id: 'buzzer', disabled: locked,
+    onpointerdown: (e) => { e.preventDefault(); if (!locked) press(); },
+    onkeydown: (e) => { if (!locked && !e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); press(); } },
+  }, h('span', 'BUZZ'));
+}
+
+function history(s) {
+  const g = s.game;
+  const rows = g.phase === 'reveal' && g.question.input === 'all'
+    ? g.answers.map((a) => ({ ...a, reason: a.correct ? 'correct' : 'wrong' }))
+    : g.attempts;
+  const text = { timeout: 'keine Antwort', skipped: 'übersprungen' };
+  return rows.length > 0 && h('ul.attempts', rows.map((a) =>
+    h('li', { class: a.reason === 'correct' ? 'ok' : 'no' }, h('strong', nameOf(s, a.playerId)), ' ', text[a.reason] ?? show(g.question, a.value))));
+}
+
+function draw(s) {
+  document.title = `${s.title} · Quiztory`;
+  if (s.status === 'lobby') {
+    mount(app, h('header.top', h('span.logo', 'Quiztory')),
+      h('section.card.lobby',
+        h('h1', s.title),
+        h('p', 'Du bist dabei. Gleich geht’s los!'),
+        h('ul.names', s.players.map((p) => h('li', { class: `${p.id === s.me ? 'me' : ''} ${p.online ? '' : 'away'}` }, p.name))),
+        h('button.btn.small', { onclick: () => confirm('Runde verlassen?') && room.send('leave') }, 'Verlassen')));
+    return;
+  }
+  if (s.status === 'finished') {
+    mount(app, h('header.top', h('span.logo', 'Quiztory')), h('section.card.result', leaderboard(s.leaderboard, s.me)));
+    return;
+  }
+  const g = s.game;
+  mount(app,
+    h('header.top.playing', h('span.title', `Frage ${g.index + 1} von ${g.total}`)),
+    scoreOverlay(s),
+    s.paused && h('p.paused', { role: 'status' }, 'Pause: Der Quizmaster ist gerade weg'),
+    h('section.play-area', { class: g.question.options?.length > 4 ? 'compact' : '' },
+      h('h1.question-text', g.question.text),
+      h('div.live-line', { 'aria-live': 'polite' }, statusLine(s)),
+      // Der Platz ist immer reserviert, sonst verrutschen die Antworten beim Buzzern.
+      g.question.input === 'buzzer' && h('div.timer-slot', g.buzz?.endsAt != null && countdown(g.buzz)),
+      answerArea(s),
+      buzzerButton(s),
+      history(s)));
+}
+
+function joinForm(info) {
+  mount(app, h('header.top', h('a.logo', { href: '/' }, 'Quiztory')),
+    h('section.card.join',
+      h('h1', info.title),
+      h('form', { onsubmit: busy(async (e) => { await api('POST', `/api/join/${encodeURIComponent(code)}`, { name: new FormData(e.target).get('name') }); start(); }) },
+        h('label', { for: 'name' }, 'Wie heißt du?'),
+        h('input', { id: 'name', name: 'name', maxLength: 20, autocomplete: 'nickname', required: true }),
+        info.status !== 'lobby' && h('p.hint', 'Die Runde läuft schon. Warst du dabei? Dann nimm genau deinen Namen von vorhin.'),
+        h('button.btn.primary.big', 'Mitspielen'))));
+}
+
+function message(title) {
+  mount(app, h('header.top', h('a.logo', { href: '/' }, 'Quiztory')),
+    h('section.card', h('h1', title), h('a.btn.primary', { href: '/' }, 'Zur Startseite')));
+}
+
+function start() {
+  room = live({ code, draw, gone: (reason) => message(reason === 'deleted' ? 'Diese Runde wurde beendet' : 'Du bist nicht mehr in dieser Runde') });
+}
+
+try {
+  const info = await api('GET', `/api/join/${encodeURIComponent(code)}`);
+  if (info.joined) start();
+  else joinForm(info);
+} catch (err) {
+  message(err.message);
+}

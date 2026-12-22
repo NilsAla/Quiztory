@@ -1,0 +1,110 @@
+# Quiztory – Anwendung (Stage 1)
+
+Website für den Quiz-Modus. Braucht nur Node.js ab Version 20, keine
+Datenbank.
+
+## Lokal ausprobieren
+
+Im Ordner `app`:
+
+    npm install
+    npm run user -- add nils
+    npm start
+
+Dann http://localhost:3000 öffnen. Zum Mitspielen ein zweites
+Browserfenster (privater Modus) nehmen. Mit Handys im selben WLAN:
+
+    HOST=0.0.0.0 PUBLIC_URL=http://<IP-des-Rechners>:3000 npm start
+
+## Accounts
+
+| Befehl | Wirkung |
+|---|---|
+| `npm run user -- list` | Alle Accounts anzeigen |
+| `npm run user -- add <name>` | Account anlegen |
+| `npm run user -- password <name>` | Neues Passwort, meldet überall ab |
+| `npm run user -- remove <name>` | Account löschen, Quizze bleiben liegen |
+
+Änderungen gelten sofort, ohne Neustart.
+
+## Auf dem vServer
+
+Beispiel für Debian/Ubuntu mit Caddy, das HTTPS von selbst einrichtet.
+`quiz.example.de` durch die eigene Domain ersetzen; sie muss auf den Server
+zeigen. Node.js ab Version 20 und Caddy müssen installiert sein.
+
+1. Code nach `/opt/quiztory` holen (das Repo ist privat, der Server braucht
+   also Zugriff, z. B. über einen Deploy Key), dann:
+
+       sudo useradd --system --home /var/lib/quiztory --create-home quiztory
+       cd /opt/quiztory/app && sudo npm ci --omit=dev
+
+2. `/etc/systemd/system/quiztory.service` anlegen:
+
+       [Unit]
+       Description=Quiztory
+       After=network.target
+
+       [Service]
+       User=quiztory
+       WorkingDirectory=/opt/quiztory/app
+       Environment=DATA_DIR=/var/lib/quiztory/data
+       Environment=PUBLIC_URL=https://quiz.example.de
+       Environment=TRUST_PROXY=1
+       ExecStart=/usr/bin/env node server/index.js
+       Restart=always
+       NoNewPrivileges=true
+       ProtectSystem=strict
+       ReadWritePaths=/var/lib/quiztory
+
+       [Install]
+       WantedBy=multi-user.target
+
+3. In `/etc/caddy/Caddyfile`:
+
+       quiz.example.de {
+           reverse_proxy 127.0.0.1:3000
+       }
+
+4. Ersten Account anlegen und starten:
+
+       cd /opt/quiztory/app
+       sudo -u quiztory env DATA_DIR=/var/lib/quiztory/data node scripts/user.js add nils
+       sudo systemctl enable --now quiztory
+       sudo systemctl reload caddy
+
+Update: Code aktualisieren, `sudo npm ci --omit=dev`, dann
+`sudo systemctl restart quiztory`. Laufende Runden gehen danach weiter.
+
+Mit nginx statt Caddy müssen `Host`, `X-Forwarded-For`,
+`X-Forwarded-Proto` und die WebSocket-Header (`Upgrade`, `Connection`)
+weitergereicht werden.
+
+## Einstellungen (Umgebungsvariablen)
+
+| Name | Standard | Bedeutung |
+|---|---|---|
+| `HOST` | `127.0.0.1` | Adresse, auf der der Server lauscht |
+| `PORT` | `3000` | Port |
+| `PUBLIC_URL` | aus der Anfrage | Adresse für Link und QR-Code |
+| `TRUST_PROXY` | aus | `1`, wenn ein eigener Proxy davor steht |
+| `DATA_DIR` | `app/data` | Ablage für Accounts, Quizze und Runden |
+
+Spielwerte wie Spielerzahl und Buzzer-Zeit stehen in `server/config.js`.
+
+## Daten
+
+Im Datenordner liegen `users.json` (Passwörter nur als Hash), `secret`,
+`quizzes/` und `rounds/`. Für ein Backup reicht eine Kopie des Ordners. Er
+gehört nicht ins Git-Repo. Es darf nur ein Serverprozess gleichzeitig laufen.
+
+## Aufbau
+
+- `server/app.js`: Routen, Login-Prüfung, WebSocket
+- `server/rounds.js`: Lobby, Verbindungen, Speichern, Timer; kennt keine
+  Spielregeln
+- `server/modes/index.js`: Register der Spielmodi samt Schnittstelle
+- `server/modes/quiz/`: Quiz-Modus, je Antwortart eine Datei in `inputs/`
+- `public/`: Oberfläche ohne Build-Schritt
+
+Tests: `npm test`

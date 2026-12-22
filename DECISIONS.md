@@ -1,0 +1,225 @@
+# Decisions – Quiztory
+
+Dieses Dokument enthält ausschließlich bestätigte Entscheidungen.
+Vorschläge und offene Fragen stehen in OPEN_QUESTIONS.md.
+Neue Entscheidungen werden mit Datum dokumentiert.
+
+Hinweis: D011 (Technologie-Stack) war offen und wurde nach
+OPEN_QUESTIONS.md verschoben. Die ID bleibt reserviert.
+
+---
+
+## D001 – Modulare Plattform (ursprünglich)
+Quiztory wird als modulare Quiz- und Partyspiel-Plattform entwickelt.
+Neue Spielmodi und Mechanismen sollen ergänzt werden können, ohne
+die Anwendung neu zu entwickeln.
+
+## D002 – Keine frei programmierbare Nutzerlogik (ursprünglich)
+Nutzer programmieren keine Mechanismen und erstellen keine
+beliebigen IF/THEN-Regeln. Sie konfigurieren bereitgestellte
+Mechanismen.
+
+## D003 – Spielmodus bestimmt verfügbare Optionen (ursprünglich)
+Der Spielmodus bestimmt, welche Inhalte, Effekte, Eingabemethoden
+und Regeln verfügbar sind.
+
+## D004 – Konfigurationshierarchie (geändert 22.12.2026)
+- Ebene 0: Gamemaster
+- Ebene 1: Spielmodus
+- Ebene 2: Inhalt
+- Ebene 2.1: Inhalt bearbeiten und anpassen
+- Ebene 3: Eingabe
+- Ebene 4: Spielregeln
+
+Änderung: Im Quiz-Modus werden Eingabe (Ebene 3) und relevante
+Regeln (Ebene 4) **pro Frage** festgelegt (siehe D025). Ebene 0 ist
+in v1.0 keine Auswahl, da der Gamemaster immer vorhanden ist (D007).
+Offen: ob und wie Spiel-Standardwerte mit Überschreibung pro Frage
+umgesetzt werden (OPEN_QUESTIONS.md).
+
+## D005 – Gamemaster ist optional (ursprünglich)
+Ein Gamemaster ist konzeptionell optional. Seine Auswahl bedeutet
+nicht, dass er alle Entscheidungen treffen darf.
+In v1.0 ist er immer vorhanden (D007).
+
+## D006 – Granulare Steuerung (ursprünglich)
+Manuelle und automatische Abläufe sollen pro Aktion oder Regel
+konfigurierbar sein. Der Gamemaster führt nur ihm zugewiesene
+Aktionen aus und ändert keine festen Regeln (z. B. keinen Punktwert).
+
+## D007 – Version 1.0 vollständig Gamemaster-gesteuert (ursprünglich)
+Die Architektur muss spätere automatische und gemischte Abläufe
+ermöglichen.
+
+## D008 – Inhalte und Mechanismen trennen (ursprünglich)
+Fragen, Antworten, Bilder, Audio usw. werden von Mechanismen wie
+Buzzer, Timer, Bildunschärfe oder Audioeffekten getrennt behandelt.
+
+## D009 – Multiplayer als Kernfunktion (ursprünglich)
+Einladungscode und Lobby sind der geplante Ablauf.
+
+## D010 – Benutzerkonten und Spielverwaltung (ergänzt 22.12.2026)
+Account-Inhaber erstellen und speichern eigene Spiele. Ein Nutzer
+darf nur seine eigenen Spiele ändern und löschen. Der Admin darf
+alles. Gespeicherte Spiele können geladen werden, um Sitzungen
+zu starten.
+
+## D012 – Erster MVP-Spielmodus (entschieden 22.12.2026)
+Version 1.0 startet ausschließlich mit dem **Quiz-Modus**.
+Die **Kachelwand** folgt als zweiter Modus. Modi werden nacheinander
+entwickelt.
+
+## D013 – Accounts nur durch den Admin (22.12.2026)
+Accounts werden ausschließlich vom Admin angelegt und weitergegeben.
+Es gibt keine öffentliche Registrierung.
+
+## D014 – Gäste (22.12.2026)
+Mitspieler brauchen keinen Account. Sie treten per Einladungscode
+als Gast mit selbstgewähltem Namen bei.
+
+## D015 – Rollen (22.12.2026)
+- Admin: Macht über alles, legt Accounts an.
+- Nutzer (Account-Inhaber): erstellt, ändert und löscht eigene Spiele.
+- Gäste sind keine dauerhafte Rolle, sondern gelten nur innerhalb
+  einer Sitzung.
+- Freunde mit Account können eigene Spiele erstellen.
+
+## D016 – Wiederbeitritt (22.12.2026, gilt weiter)
+Wiederbeitritt in eine Sitzung erfolgt über ein Token, das im Cookie
+des Browsers gespeichert wird.
+
+## D017 – Spielerzahl (22.12.2026)
+v1.0: maximal 4 Spieler plus Gamemaster. Später sollen mindestens
+9 Spieler möglich sein. Die Zahl darf nicht fest im Code stehen,
+sondern muss konfigurierbar sein.
+
+## D018 – Gamemaster ist reiner Moderator (22.12.2026)
+**Teilweise ersetzt durch D031:** Gamemaster ist immer, wer die Runde
+startet. Gäste als Gamemaster und mitspielende Ersteller entfallen.
+
+Der Gamemaster ist kein Spieler. Wer mitspielt, ist nicht Gamemaster.
+Der Ersteller kann mitspielen, solange eine andere Person Gamemaster
+ist. Auch Gäste können Gamemaster sein.
+Eine Spielform, in der der Gamemaster mitspielt, setzt Automatisierung
+voraus und ist nicht Teil von v1.0.
+
+## D019 – Host und Gamemaster-Vergabe (22.12.2026)
+**Ersetzt durch D031.** Nur zur Nachvollziehbarkeit erhalten.
+
+- Host ist, wer die Sitzung gestartet hat.
+- Der Host legt in der Lobby fest, wer Gamemaster ist, und kann die
+  Rolle auch während des Spiels übergeben.
+- Fällt der Gamemaster aus, pausiert das Spiel und die Rolle wird
+  neu vergeben.
+- Wird ein Spieler Gamemaster, bleibt sein Punktestand eingefroren;
+  er kann als Spieler zurückkehren.
+- Kehrt der alte Gamemaster zurück, wird er wieder Gamemaster.
+  Der Vertretungs-GM wird wieder Spieler.
+
+## D020 – Nachfolge bei Host-Ausfall (22.12.2026)
+**Ersetzt durch D031.** Nur zur Nachvollziehbarkeit erhalten.
+
+- Fällt der Host dauerhaft weg, wird die Leitung nacheinander
+  allen Teilnehmern in zufälliger Reihenfolge angeboten,
+  Gäste eingeschlossen.
+- Antwortfenster pro Angebot: 20 Sekunden.
+- Ein Gast als Host hat nur Sitzungsrechte, keine Bearbeitungsrechte
+  am Spiel (Eigentum bleibt beim Account des Erstellers).
+- Lehnen alle ab, ist das Spiel eingefroren. Im eingefrorenen
+  Zustand kann sich jeder per Button die Leitung nehmen,
+  auch wer vorher abgelehnt hat.
+
+## D021 – Verbindungsabbrüche (22.12.2026)
+**Ersetzt durch D031 und D032:** Es gibt keine Fristen mehr. Plätze und
+Punkte bleiben erhalten, solange die Runde existiert.
+
+- Jede Person hat 5 Minuten, sich nach einem Abbruch wieder zu
+  verbinden (alle Rollen). Wert konfigurierbar.
+- Während eines laufenden Verbindungsversuchs pausiert der Timer
+  für höchstens 30 Sekunden.
+- Nach Ablauf der 5 Minuten zählt die Person nicht mehr als
+  "im Spiel", kann aber per Token zurückkehren, solange die
+  Sitzung besteht, und behält Punktestand und Platz.
+
+## D022 – Sitzungsende (22.12.2026)
+**Ersetzt durch D032:** Runden werden gespeichert und sind fortsetzbar.
+
+- Eine Sitzung endet, wenn niemand mehr "im Spiel" ist
+  (Beenden-Button gedrückt oder 5-Minuten-Frist abgelaufen).
+- Eine Sitzung wird nach 1 Stunde ohne Aktivität automatisch beendet.
+- In v1.0 wird der Spielstand nicht dauerhaft gespeichert; eine
+  beendete Sitzung kann nicht fortgesetzt werden.
+  (Letzteres ist die Folge der obigen Regeln; vom Projektinhaber
+  nicht ausdrücklich separat bestätigt, siehe OPEN_QUESTIONS.md.)
+
+## D023 – Keine Skripte für Inhalte (22.12.2026)
+Inhalte werden vorerst nur manuell erstellt. Skriptgenerierte
+Fragen sind zurückgestellt (Konflikt mit D002).
+
+## D024 – Fragetyp pro Frage im Quiz (22.12.2026)
+Im Quiz-Modus wird beim Erstellen jeder Frage festgelegt, ob sie
+feste Antwortoptionen oder eine offene Antwort hat.
+
+## D025 – Eingabe und Punkte pro Frage im Quiz (22.12.2026)
+Im Quiz-Modus werden Eingabeart und Punkte pro Frage beim Erstellen
+festgelegt. Zur Auswahl stehen drei Eingabearten: verdeckt für alle,
+Buzzer, Reihum. Details in QUIZ_MODE.md.
+
+## D026 – Kein Timer in v1.0 (22.12.2026)
+**Ausnahme durch D029:** Nur der Buzzer hat einen Timer.
+
+Ein Zeitlimit, das Antwortphasen automatisch beendet, ist
+Automatisierung und kommt nicht in v1.0. Das automatische Beenden
+nach "alle haben geantwortet" entfällt ebenfalls; es gibt nur einen
+Hinweis für den Gamemaster, der manuell beendet.
+
+## D027 – Namensgebung (22.12.2026)
+Der Projektname lautet Quiztory.
+
+(22.12.2026 erneut bestätigt: "Quiztory", nicht "Quizstory".)
+
+---
+
+# Entscheidungen für Stage 1 (22.12.2026)
+
+## D028 – Jeder spielt am eigenen Gerät
+Alle Spieler sehen die Frage auf ihrem Gerät. Der Gamemaster hat eine
+eigene Ansicht. Ein Fernseher oder gemeinsamer Bildschirm ist vorerst
+nicht geplant. Die Spieler müssen nicht im selben Raum sein.
+
+## D029 – Ablauf des Buzzers
+- Buzzer ist pro Frage wählbar.
+- Wer zuerst buzzert, sperrt alle anderen und hat 3 Sekunden, um am
+  Handy zu antworten. Alle sehen den Timer.
+- Bei falscher oder fehlender Antwort wird der Buzzer für die anderen
+  wieder freigegeben. Dieselbe Person darf bei dieser Frage nicht erneut.
+
+## D030 – Reihum bleibt enthalten
+Reihum ist Teil von Stage 1 und wird beim Erstellen des Quiz gewählt.
+
+## D031 – Der Quizmaster startet und leitet
+Gamemaster ("Quizmaster") ist immer der Account-Inhaber, der die Runde
+startet. Er spielt nicht mit. Fällt er aus, pausiert die Runde, bis er
+zurück ist. Rollenübergabe und Nachfolge entfallen.
+Ersetzt D019 und D020 sowie Teile von D018 und D021.
+
+## D032 – Runden werden gespeichert
+Laufende Runden werden als Dateien auf dem Server abgelegt. Der
+Quizmaster kann sie fortsetzen, neu starten oder löschen. Ersetzt D022.
+
+## D033 – Spielende und Gleichstand
+Das Spiel endet mit der letzten Frage. Danach erscheint ein Leaderboard.
+Bei Gleichstand gewinnen alle Punktgleichen.
+
+## D034 – Punkteanzeige
+Der Quizmaster sieht immer alle Punkte. Spieler sehen die Punkte in
+einem Overlay oben rechts.
+
+## D035 – Einladung
+Kurzer, leicht durchsagbarer Zufallscode ohne Großbuchstaben, dazu ein
+Link und ein QR-Code, die direkt zur Runde führen.
+Umsetzung: zwei Wörter, z. B. `tiger-pizza`.
+
+## D036 – Betrieb und Speicherung (löst D011 für Stage 1)
+Quiztory läuft als Website auf dem vorhandenen vServer. Bewusst schlicht
+und ohne Datenbank: Quizze und Runden liegen als Dateien auf dem Server.

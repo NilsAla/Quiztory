@@ -1,0 +1,108 @@
+# Open Questions – Quiztory
+
+Stand: 22.12.2026
+
+Fragen gelten erst als entschieden, wenn sie ausdrücklich getroffen
+und in DECISIONS.md dokumentiert wurden. Einträge mit **[Vorschlag]**
+sind Empfehlungen, keine Beschlüsse. Einträge mit **[Annahme]** wurden
+nicht widersprochen, aber nicht ausdrücklich bestätigt.
+
+## A. Annahmen aus der Umsetzung von Stage 1
+
+So gebaut, weil eine Festlegung nötig war. Noch nicht ausdrücklich
+bestätigt und leicht änderbar.
+
+- [ ] [Annahme] Buzzer bei offenen Fragen: 15 statt 3 Sekunden, weil
+      getippt werden muss. Danach bewertet der Quizmaster.
+- [ ] [Annahme] Nach dem Buzzern nicht zu antworten zählt wie eine
+      falsche Antwort, auch beim Punktabzug.
+- [ ] [Annahme] Eingabeart wird pro Frage gewählt; das Quiz hat einen
+      Standardwert für neue Fragen (Buzzer, Reihum oder alle).
+- [ ] [Annahme] Reihum: Die nächste Frage beginnt bei der Person nach
+      der, die zuletzt dran war. Erster ist, wer zuerst beigetreten ist.
+- [ ] [Annahme] Reihum: Getrennte Spieler werden ausgelassen, der
+      Quizmaster kann die aktuelle Person überspringen (ohne Abzug).
+- [ ] [Annahme] Reihum hat dieselbe Abzugsregel wie der Buzzer.
+- [ ] [Annahme] Falsche Antworten sind bei Buzzer und Reihum für alle
+      sichtbar.
+- [ ] [Annahme] 2 bis 6 Antwortoptionen, genau eine ist richtig.
+- [ ] [Annahme] Nur Text, keine Bilder oder Audio.
+- [ ] [Annahme] Offene Antworten bewertet der Quizmaster.
+- [ ] [Annahme] Eine Runde nutzt eine Kopie des Quiz. Ein Neustart lädt
+      den aktuellen Stand des Quiz.
+- [ ] [Annahme] Neue Spieler können nur in der Lobby beitreten.
+- [ ] [Annahme] Doppelte Namen sind nicht erlaubt. Ist ein Spieler
+      getrennt, kann er mit Code und Name vom neuen Gerät zurückkehren.
+- [ ] [Annahme] Der Quizmaster kann Spieler in der Lobby entfernen.
+- [ ] [Annahme] Mindestens ein Spieler ist zum Start nötig.
+- [ ] [Annahme] Tippen auf das Punkte-Overlay zeigt alle Punktestände.
+
+## B. Quiz-Modus
+
+- [ ] Reihum und Buzzer mit festen Optionen: Mit jeder falschen Antwort
+      wird es für die Nächsten leichter. Bei 4 Optionen und 4 Spielern
+      bleibt dem Letzten nur die richtige. So lassen?
+- [ ] Mehrere richtige Antworten bei festen Optionen?
+
+## C. Benutzer und Accounts
+
+- [ ] Stage 1: Accounts legt der Admin per Befehl auf dem Server an,
+      ebenso Passwort-Reset und Löschen. Braucht es später eine
+      Oberfläche und eine Admin-Rolle in der Website?
+
+## D. Spiele und Eigentum
+
+- [x] Alles bleibt privat; kein Unbefugter soll spielen können
+      (Anforderung des Projektinhabers).
+- [ ] Können Nutzer Spiele kopieren oder teilen?
+- [ ] Öffentliche Spielebibliothek (langfristig)?
+- [ ] Versionierung gespeicherter Spiele?
+
+## E. Multiplayer und Sitzung
+
+- [ ] Sollen neue Spieler während des Spiels beitreten können?
+- [ ] Sollen alte Runden irgendwann automatisch gelöscht werden?
+      (Stage 1: Sie bleiben, bis der Quizmaster sie löscht.)
+
+## F. Spielmodi
+
+- [ ] Welche Modi folgen nach Kachelwand?
+- [ ] Können mehrere Modi in einer Sitzung kombiniert werden?
+- [ ] Wie frei darf der spätere Experimentiermodus sein (Konflikt
+      mit D002)?
+- [ ] Zurückgestellt: Von der Plattform bereitgestellte Generatoren
+      (z. B. zufällige Fragen aus einem Pool) als eigener Inhaltstyp.
+      Nutzer-Skripte sind ausgeschlossen (D023).
+
+## G. Inhalte und Medien (ab Kachelwand relevant)
+
+- [ ] Dateiformate und maximale Uploadgröße?
+- [ ] Upload oder externe URLs?
+- [ ] Videos unterstützen?
+- [ ] Rechtliche Verantwortung für hochgeladene urheberrechtlich
+      geschützte Inhalte (Betreiber haftet möglicherweise)?
+- [ ] Inhalte wiederverwenden?
+
+## H. Technik und Betrieb
+
+- [x] Betrieb auf vServer, ohne Datenbank (D036)
+- [ ] [Technische Empfehlung, so umgesetzt] Node.js ohne Framework,
+      WebSockets, Oberfläche ohne Build-Schritt
+- [ ] Domain und HTTPS?
+- [ ] Backups (Ordner `app/data`)?
+- [ ] Medienspeicherung (ab Kachelwand)?
+- [ ] Unterstützte Sprachen (nur Deutsch?)?
+- [ ] DSGVO, Impressum, Datenschutz bei Gästenamen und Sitzungsdaten?
+
+## I. Design und Bedienung
+
+- [x] Kein gemeinsamer Bildschirm, jeder am eigenen Gerät (D028)
+- [ ] Visuelles Grunddesign (erster Entwurf in Stage 1 vorhanden)
+- [ ] Anzeige für Gruppen von 9 oder mehr Spielern?
+
+## J. Dokumentenpflege
+
+- [ ] Listen späterer Funktionen stehen in GDD.md (Abschnitt 12),
+      MVP_SCOPE.md (Abschnitt 3) und TODO.md. Sie sollen
+      zusammengeführt werden.
+- [ ] Rolle des Admins technisch konkretisieren.

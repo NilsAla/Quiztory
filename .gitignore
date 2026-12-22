@@ -1,0 +1,5 @@
+node_modules/
+app/data/
+.DS_Store
+.env
+.claude/settings.local.json

@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "quiztory", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "app", "start"], "port": 3000 }
+  ]
+}
