@@ -18,7 +18,7 @@ Pro Frage wird beim Erstellen festgelegt:
 
 | Einstellung | Stand |
 |---|---|
-| Fragetyp: feste Optionen, eintippen oder mündlich (D038) | Bestätigt |
+| Fragetyp: feste Optionen, eintippen, mündlich (D038) oder schätzen (D044) | Bestätigt |
 | Bild mit Effekt und Tempo (D037) | Bestätigt |
 | Song mit Sekunden pro Klick, nur mündlich mit Buzzer (D042) | Bestätigt |
 | Eingabeart: verdeckt für alle, Buzzer oder Reihum | Bestätigt |
@@ -35,6 +35,8 @@ gespeichert (D008).
 - Feste Optionen: Der Server prüft die Antwort automatisch.
 - Offene Antworten: [Annahme] Der GM bewertet in v1.0 manuell.
   Automatischer Textvergleich ist Automatisierung und kommt später.
+- Schätzfragen: [Bestätigt] Der kleinste Abstand gewinnt, der Server
+  rechnet das aus.
 - Mündliche Antworten: [Bestätigt] Der GM tippt auf richtig oder falsch.
 - Der GM bestimmt, wer die Punkte erhält. Er ändert den Punktwert nicht.
 
@@ -93,11 +95,12 @@ gespeichert (D008).
 
 ## 5. Gültige Kombinationen
 
-Fragetyp (3) mal Eingabeart (3) ergibt neun Kombinationen. Das
+Nicht jeder Fragetyp passt zu jeder Eingabeart. Das
 Fähigkeiten-Manifest des Modus soll jede Kombination ausdrücklich
 als gültig oder ungültig markieren. Der Editor zeigt nur gültige
 Kombinationen an (D003). [Vorschlag]
-Erlaubt sind alle außer mündlich mit "verdeckt für alle". Zu klären: Bei festen Optionen mit Buzzer
+Umgesetzt: Mündlich geht nicht mit "verdeckt für alle", Schätzen geht nur
+damit, Songs nur mündlich mit Buzzer. Zu klären: Bei festen Optionen mit Buzzer
 oder Reihum wird es mit jeder falschen Antwort leichter.
 
 ## 6. Spielende (D033, D034)

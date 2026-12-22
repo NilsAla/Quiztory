@@ -270,3 +270,10 @@ Minuspunkte sind pro Frage wählbar.
 ## D043 – Inhalte bleiben auf dem Server
 Quizze, Bilder, Songs, Runden und Accounts liegen nur im Datenordner des
 Servers und nie im Git. `git pull` verändert sie nicht.
+
+## D044 – Schätzfragen
+Alle tippen verdeckt eine Zahl. Wer am nächsten an der Lösung liegt,
+bekommt die Punkte.
+
+## D045 – Quizze privat oder für alle Gamemaster
+Pro Quiz einstellbar. Öffentliche Quizze können alle Accounts spielen.

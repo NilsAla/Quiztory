@@ -357,3 +357,39 @@ test('Song: Prüfung', () => {
   for (const bad of [0, 31, 1.5, undefined]) assert.throws(() => songQuiz({ snippetSeconds: bad }), /Pro Klick/);
   assert.throws(() => mode.validate({ questions: [{ content: { kind: 'spoken', text: 'x', solution: 'y', audio: { id: 'weg' } }, settings: { input: 'buzzer', points: 1 } }] }), /Song gibt es nicht/);
 });
+
+const estimate = (solution, extra = {}) => ({
+  content: { kind: 'estimate', text: 'Wie hoch ist der Eiffelturm in Metern?', solution }, settings: { input: 'all', points: 100, ...extra },
+});
+
+test('Schätzen: wer am nächsten dran ist, bekommt die Punkte', () => {
+  const c = quiz(estimate(330)); const x = ctx(); const g = mode.start(c, x);
+  act(g, c, x, P('a'), 'answer', { value: '300' });
+  act(g, c, x, P('b'), 'answer', { value: '350' });
+  assert.equal(mode.view(g, c, x, P('b')).solution, null);
+  assert.equal(mode.view(g, c, x, P('b')).answers.length, 1);
+  act(g, c, x, gm, 'close');
+  assert.equal(g.phase, 'reveal'); // ohne Bewerten
+  assert.deepEqual(g.scores, { a: 0, b: 100, c: 0 });
+});
+
+test('Schätzen: gleicher Abstand gewinnt gemeinsam, auch bei Kommazahlen; ohne Tipps passiert nichts', () => {
+  const c = quiz(estimate('0,3'), estimate(10)); const x = ctx(); const g = mode.start(c, x);
+  act(g, c, x, P('a'), 'answer', { value: '0,1' }); act(g, c, x, P('b'), 'answer', { value: '0,5' });
+  act(g, c, x, P('c'), 'answer', { value: '-9' });
+  act(g, c, x, gm, 'close');
+  assert.deepEqual(g.scores, { a: 100, b: 100, c: 0 });
+  act(g, c, x, gm, 'next', { index: 0 }); act(g, c, x, gm, 'close');
+  assert.equal(g.phase, 'reveal'); assert.deepEqual(g.scores, { a: 100, b: 100, c: 0 });
+});
+
+test('Schätzen: versteht deutsche Zahlen und lehnt anderes ab', () => {
+  const read = { '1500': 1500, '1.500': 1500, '1.234.567': 1234567, '1.500,5': 1500.5, '2,5': 2.5, '2.5': 2.5, ' 12 000 ': 12000, '-3': -3, '−3': -3, 1989: 1989 };
+  for (const [text, n] of Object.entries(read)) assert.equal(quiz(estimate(text)).questions[0].content.solution, n, text);
+  const c = quiz(estimate(1)); const x = ctx(); const g = mode.start(c, x);
+  for (const bad of ['', 'viel', '12 km', '1,2,3', '1e5', 'Infinity', NaN, null, {}, '9'.repeat(20)]) {
+    assert.throws(() => act(g, c, x, P('a'), 'answer', { value: bad }), /nur eine Zahl/, String(bad));
+  }
+  assert.throws(() => quiz(estimate('hoch')), /muss eine Zahl/);
+  assert.throws(() => quiz(estimate(1, { input: 'buzzer' })), /immer alle/);
+});

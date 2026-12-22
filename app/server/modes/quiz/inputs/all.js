@@ -1,6 +1,6 @@
 // Verdeckt für alle: Jeder antwortet für sich, der Quizmaster schließt ab.
 import { UserError } from '../../../errors.js';
-import { award, isCorrect, parseAnswer } from '../scoring.js';
+import { award, isCorrect, markClosest, parseAnswer } from '../scoring.js';
 
 export const all = {
   begin(game) {
@@ -16,6 +16,9 @@ export const all = {
   close(game, q) {
     if (q.content.kind === 'options') {
       for (const a of Object.values(game.answers)) a.correct = isCorrect(q, a.value);
+      finish(game, q);
+    } else if (q.content.kind === 'estimate') {
+      markClosest(q, Object.values(game.answers));
       finish(game, q);
     } else if (Object.keys(game.answers).length === 0) {
       game.phase = 'reveal';

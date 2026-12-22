@@ -46,6 +46,10 @@ Bilder und mündliche Antworten (v2):
       ist der Timer nur eine Anzeige: Auch danach entscheidet der
       Quizmaster, niemand fliegt automatisch raus.
 - [ ] [Annahme] Die eigene Wahl ist bis zum Auflösen gelb.
+- [ ] [Annahme] Schätzfragen (D044): Bei gleichem Abstand bekommen alle
+      davon die vollen Punkte. Es antworten immer alle gleichzeitig.
+- [ ] [Annahme] Öffentliche Quizze (D045) kann nur der Besitzer bearbeiten
+      und löschen. Neue und bestehende Quizze sind erst mal privat.
 - [ ] [Annahme] Songs (D042): 1 bis 30 Sekunden pro Klick, voreingestellt 5;
       höchstens 25 MB. Jeder Klick macht dort weiter, wo der Song aufgehört
       hat, am Ende beginnt er von vorn. Buzzern hält ihn an. Vor dem ersten

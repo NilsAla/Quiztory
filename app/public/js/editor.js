@@ -1,4 +1,4 @@
-import { api, busy, h, INPUT_NAMES, LETTERS, mount, toast } from './common.js';
+import { api, busy, formatNumber, h, INPUT_NAMES, LETTERS, mount, toast } from './common.js';
 import { uploadImage, uploadSong } from './upload.js';
 
 const app = document.getElementById('app');
@@ -7,13 +7,20 @@ if (id === 'neu') id = null;
 
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 let dirty = false;
-let quiz = { title: '', mode: 'quiz', content: { defaultInput: 'all', questions: [] } };
+let quiz = { title: '', mode: 'quiz', public: false, content: { defaultInput: 'all', questions: [] } };
+
+/** Nicht jede Antwortform passt zu jeder Eingabeart. */
+function fixInput(q) {
+  if (q.content.kind === 'estimate') q.settings.input = 'all';
+  if (q.content.kind === 'spoken' && q.settings.input === 'all') q.settings.input = 'buzzer';
+  return q;
+}
 
 // Beide Antwortformen bleiben beim Umschalten erhalten; der Server speichert nur die gewählte.
-const newQuestion = (last) => ({
+const newQuestion = (last) => fixInput({
   id: uid(),
   content: { kind: last?.content.kind ?? 'options', text: '', options: ['', '', '', ''], correct: null, solution: '' },
-  settings: { effect: { type: 'top', seconds: 20 }, input: last?.content.kind === 'spoken' && quiz.content.defaultInput === 'all' ? 'buzzer' : quiz.content.defaultInput, points: last?.settings.points ?? 100, penalty: false, editable: false },
+  settings: { effect: { type: 'top', seconds: 20 }, input: quiz.content.defaultInput, points: last?.settings.points ?? 100, penalty: false, editable: false },
 });
 
 const HINTS = {
@@ -26,6 +33,7 @@ const SPOKEN = {
   buzzer: 'Wer zuerst buzzert, sagt die Antwort laut. Du tippst auf richtig oder falsch.',
   turns: 'Wer dran ist, sagt die Antwort laut. Du tippst auf richtig oder falsch.',
 };
+const ESTIMATE = 'Alle tippen verdeckt eine Zahl. Wer am nächsten dran ist, bekommt die Punkte, bei gleichem Abstand alle davon.';
 const EFFECTS = {
   top: 'Von oben aufdecken', bottom: 'Von unten aufdecken', left: 'Von links aufdecken', right: 'Von rechts aufdecken',
   blur: 'Unscharf, wird klarer', none: 'Sofort ganz zeigen',
@@ -157,8 +165,8 @@ function answers(q, k) {
   const c = q.content;
   if (c.kind !== 'options') {
     return [
-      h('label', { for: `${k}-solution` }, 'Lösung (sieht nur der Quizmaster, bis aufgelöst wird)'),
-      h('input', { id: `${k}-solution`, value: c.solution, maxLength: 200, oninput: change((t) => { c.solution = t.value; }) }),
+      h('label', { for: `${k}-solution` }, c.kind === 'estimate' ? 'Richtige Zahl, ohne Einheit (sieht nur der Quizmaster, bis aufgelöst wird)' : 'Lösung (sieht nur der Quizmaster, bis aufgelöst wird)'),
+      h('input', { id: `${k}-solution`, value: typeof c.solution === 'number' ? formatNumber(c.solution) : c.solution, maxLength: 200, inputMode: c.kind === 'estimate' ? 'decimal' : 'text', oninput: change((t) => { c.solution = t.value; }) }),
     ];
   }
   return h('fieldset.options',
@@ -203,21 +211,34 @@ function questionCard(q, i) {
         h('select', { id: `${k}-kind`, onchange: change((t) => {
           c.kind = t.value;
           delete s.answerSeconds; // Eintippen braucht mehr Zeit als Antippen
-          if (c.kind === 'spoken' && s.input === 'all') s.input = 'buzzer';
+          fixInput(q);
         }, true) },
           h('option', { value: 'options', selected: c.kind === 'options' }, 'Zur Auswahl'),
           h('option', { value: 'open', selected: c.kind === 'open' }, 'Eintippen'),
-          h('option', { value: 'spoken', selected: c.kind === 'spoken' }, 'Mündlich'))),
-      !c.audio && h('div', h('label', { for: `${k}-input` }, 'Wer antwortet'),
+          h('option', { value: 'spoken', selected: c.kind === 'spoken' }, 'Mündlich'),
+          h('option', { value: 'estimate', selected: c.kind === 'estimate' }, 'Schätzen'))),
+      !c.audio && c.kind !== 'estimate' && h('div', h('label', { for: `${k}-input` }, 'Wer antwortet'),
         select({ id: `${k}-input`, onchange: change((t) => { s.input = t.value; }, true) }, s.input, c.kind === 'spoken' ? ['all'] : [])),
       h('div', h('label', { for: `${k}-points` }, 'Punkte'),
         h('input', { id: `${k}-points`, type: 'number', min: 1, max: 100000, step: 1, value: s.points, inputMode: 'numeric', oninput: change((t) => { s.points = t.valueAsNumber; }) }))),
-    h('p.hint', c.audio ? 'Du spielst den Song Stück für Stück an. ' + SPOKEN.buzzer : c.kind === 'spoken' ? SPOKEN[s.input] : HINTS[s.input]),
+    h('p.hint', c.audio ? 'Du spielst den Song Stück für Stück an. ' + SPOKEN.buzzer : c.kind === 'estimate' ? ESTIMATE : c.kind === 'spoken' ? SPOKEN[s.input] : HINTS[s.input]),
     answerTime(q, k),
     answers(q, k),
     s.input === 'all'
       ? h('label.check', h('input', { type: 'checkbox', id: `${k}-editable`, checked: s.editable, onchange: change((t) => { s.editable = t.checked; }) }), 'Spieler dürfen ihre Antwort noch ändern')
       : h('label.check', h('input', { type: 'checkbox', id: `${k}-penalty`, checked: s.penalty, onchange: change((t) => { s.penalty = t.checked; }) }), 'Falsche Antwort kostet die Punkte der Frage'));
+}
+
+function visibility() {
+  const option = (value, label) => h('button', {
+    type: 'button', id: value ? 'public' : 'private', 'aria-pressed': String((quiz.public === true) === value),
+    onclick: change(() => { quiz.public = value; }, true),
+  }, label);
+  return [
+    h('div.speaker', h('span', { id: 'visibility' }, 'Wer darf es spielen?'),
+      h('div.segmented', { role: 'group', 'aria-labelledby': 'visibility' }, option(false, 'Nur ich'), option(true, 'Alle Gamemaster'))),
+    h('p.hint', quiz.public ? 'Alle mit Account können damit Runden starten. Bearbeiten und löschen kannst nur du.' : 'Nur du siehst dieses Quiz.'),
+  ];
 }
 
 function draw() {
@@ -231,7 +252,8 @@ function draw() {
         h('input', { id: 'title', value: quiz.title, maxLength: 80, placeholder: 'Freitagsquiz', oninput: change((t) => { quiz.title = t.value; }) }),
         h('label', { for: 'default' }, 'Wer antwortet bei neuen Fragen?'),
         select({ id: 'default', onchange: change((t) => { quiz.content.defaultInput = t.value; }) }, quiz.content.defaultInput),
-        h('p.hint', 'Du kannst das bei jeder Frage einzeln ändern.')),
+        h('p.hint', 'Du kannst das bei jeder Frage einzeln ändern.'),
+        visibility()),
       list.map(questionCard),
       h('div.editor-bar',
         h('button.btn', {

@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { config } from '../../config.js';
 import { UserError } from '../../errors.js';
+import { parseNumber } from './number.js';
 
 export const LIMITS = { questions: 200, text: 500, answer: 200, minOptions: 2, maxOptions: 6, points: 100_000, minSeconds: 5, maxSeconds: 60, minAnswer: 2, maxAnswer: 60, minSnippet: 1, maxSnippet: 30 };
-// spoken: Antwort wird gesagt, der Quizmaster entscheidet.
-const KINDS = ['options', 'open', 'spoken'];
+// spoken: Antwort wird gesagt, der Quizmaster entscheidet. estimate: Zahl, der nächste Tipp gewinnt.
+export const KINDS = ['options', 'open', 'spoken', 'estimate'];
 const EFFECTS = ['none', 'top', 'bottom', 'left', 'right', 'blur'];
 export const INPUTS = ['all', 'buzzer', 'turns'];
 
@@ -41,6 +42,9 @@ function question(raw, i, { findImage, findSong }) {
       throw new UserError(`${label}Markiere die richtige Antwort.`);
     }
     content.correct = c.correct;
+  } else if (kind === 'estimate') {
+    content.solution = parseNumber(c.solution);
+    if (content.solution === null) throw new UserError(`${label}Die Lösung einer Schätzfrage muss eine Zahl sein, ohne Einheit.`);
   } else {
     content.solution = text(c.solution, LIMITS.answer, `${label}Lösung`);
   }
@@ -64,6 +68,9 @@ function question(raw, i, { findImage, findSong }) {
   const input = oneOf(s.input, INPUTS, `${label}Antwortart`);
   if (kind === 'spoken' && input === 'all') {
     throw new UserError(`${label}Mündlich geht nur mit Buzzer oder Reihum.`);
+  }
+  if (kind === 'estimate' && input !== 'all') {
+    throw new UserError(`${label}Bei Schätzfragen antworten immer alle gleichzeitig.`);
   }
   let snippetSeconds;
   if (c.audio) {

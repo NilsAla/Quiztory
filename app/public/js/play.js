@@ -1,4 +1,4 @@
-import { api, busy, h, LETTERS, mount } from './common.js';
+import { api, busy, formatNumber, h, LETTERS, mount } from './common.js';
 import { intro } from './intro.js';
 import { picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
@@ -41,13 +41,16 @@ function statusLine(s) {
   if (g.phase === 'reveal') {
     const won = q.input === 'all' ? g.answers.find((a) => a.playerId === s.me)?.correct : mine?.reason === 'correct';
     const tried = q.input === 'all' ? g.answers.some((a) => a.playerId === s.me) : mine && mine.reason !== 'skipped';
+    if (q.kind === 'estimate' && tried) {
+      return won ? h('p.status.good', `Am nächsten dran! +${q.points}`) : h('p.status.bad', 'Jemand war näher dran');
+    }
     if (won) return h('p.status.good', `Richtig! +${q.points}`);
     if (tried) return h('p.status.bad', q.penalty ? `Leider falsch, −${q.points}` : 'Leider falsch');
     return h('p.status', 'Aufgelöst');
   }
   if (g.phase === 'judging') return h('p.status', 'Der Quizmaster bewertet die Antworten');
   if (q.input === 'all') {
-    if (!g.answers.length) return h('p.status', 'Was meinst du?');
+    if (!g.answers.length) return h('p.status', q.kind === 'estimate' ? 'Was schätzt du?' : 'Was meinst du?');
     return h('p.status.good', q.editable ? 'Abgegeben. Du kannst noch ändern.' : 'Abgegeben');
   }
   if (q.input === 'buzzer') {
@@ -86,12 +89,14 @@ function answerArea(s) {
         h('span.letter', LETTERS[i]), h('span.option-text', option, mark), picked(s, i));
     }));
   }
-  if (g.phase === 'reveal') return h('p.solution', 'Lösung: ', h('strong', g.solution));
-  if (!enabled) return mine !== undefined && h('p.solution', 'Deine Antwort: ', h('strong', mine));
+  const estimate = q.kind === 'estimate';
+  const text = (value) => (estimate ? formatNumber(value) : value);
+  if (g.phase === 'reveal') return h('p.solution', 'Lösung: ', h('strong', text(g.solution)));
+  if (!enabled) return mine !== undefined && h('p.solution', 'Deine Antwort: ', h('strong', text(mine)));
 
   const input = h('input', {
-    id: `answer-${g.index}`, value: drafts[g.index] ?? mine ?? '', maxLength: 200, autocomplete: 'off',
-    placeholder: 'Deine Antwort', 'aria-label': 'Deine Antwort', oninput: (e) => { drafts[g.index] = e.target.value; },
+    id: `answer-${g.index}`, value: drafts[g.index] ?? (mine === undefined ? '' : text(mine)), maxLength: 200, autocomplete: 'off',
+    placeholder: estimate ? 'Deine Zahl' : 'Deine Antwort', 'aria-label': estimate ? 'Deine Zahl' : 'Deine Antwort', inputMode: estimate ? 'decimal' : 'text', oninput: (e) => { drafts[g.index] = e.target.value; },
   });
   return h('form.answer-form', { onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) room.send('answer', { value: input.value }); } },
     input, h('button.btn.primary', mine !== undefined ? 'Ändern' : 'Antworten'));

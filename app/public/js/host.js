@@ -1,4 +1,4 @@
-import { api, busy, h, INPUT_NAMES, LETTERS, mount, plural, toast } from './common.js';
+import { api, busy, formatNumber, h, INPUT_NAMES, LETTERS, mount, plural, toast } from './common.js';
 import { intro } from './intro.js';
 import { picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
@@ -147,7 +147,7 @@ function question(s) {
         h('span.badge', LETTERS[i]),
         h('span.option-text', o, i === g.solution && h('span.right-tag', 'Richtig')),
         picked(s, i))))
-      : h('p.solution', 'Lösung: ', h('strong', g.solution)),
+      : h('p.solution', 'Lösung: ', h('strong', q.kind === 'estimate' ? formatNumber(g.solution) : g.solution)),
     g.phase === 'question' && songPanel(s),
     notes(s, (a) => g.phase === 'judging' && judge(a.playerId, a.correct)),
     g.phase !== 'intro' && h('div.control', control(s)));

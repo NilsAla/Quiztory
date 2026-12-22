@@ -21,16 +21,23 @@ export function quizService(store, { media, songs }) {
     if (title.length > 80) throw new UserError('Der Name ist zu lang (höchstens 80 Zeichen).');
     const mode = raw.mode ?? 'quiz';
     if (!Object.hasOwn(modes, mode)) throw new UserError('Diesen Spielmodus gibt es nicht.');
-    return { title, mode, content: modes[mode].validate(raw.content, { findImage: find(media), findSong: find(songs) }) };
+    return { title, mode, public: raw.public === true, content: modes[mode].validate(raw.content, { findImage: find(media), findSong: find(songs) }) };
   };
 
   return {
     get: own,
-    find: (id) => store.get(id),
-    list: (owner) =>
-      store.all().filter((q) => q.owner === owner)
+    /** Eigene und öffentliche Quizze darf man spielen, bearbeiten nur die eigenen. */
+    playable(id, user) {
+      const quiz = store.get(id);
+      return quiz && (quiz.owner === user || quiz.public) ? quiz : null;
+    },
+    list: (user) =>
+      store.all().filter((q) => q.owner === user || q.public)
         .sort((a, b) => b.updatedAt - a.updatedAt)
-        .map((q) => ({ id: q.id, title: q.title, mode: q.mode, updatedAt: q.updatedAt, questions: q.content.questions.length })),
+        .map((q) => ({ id: q.id, title: q.title,
+          id: q.id, title: q.title, mode: q.mode, updatedAt: q.updatedAt, questions: q.content.questions.length,
+          public: q.public === true, mine: q.owner === user, owner: q.owner,
+        })),
     create(owner, raw) {
       const quiz = { schema: SCHEMA, id: randomUUID(), owner, ...clean(raw, owner), updatedAt: Date.now() };
       store.save(quiz);

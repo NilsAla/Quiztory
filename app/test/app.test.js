@@ -382,3 +382,31 @@ test('Songs: Hochladen in Teilen, nur für den Besitzer, Spieler hören nur den 
   await ctx.app.close(); await ctx.boot();
   assert.deepEqual(fs.readdirSync(dir), [song.id]);
 });
+
+test('Öffentliche Quizze: andere dürfen spielen, aber nicht bearbeiten; privat ist der Normalfall', async (t) => {
+  const ctx = await setup(t);
+  const nils = browser(ctx); const eva = browser(ctx);
+  await nils.req('POST', '/api/login', { name: 'nils', password: secret('nils') });
+  await eva.req('POST', '/api/login', { name: 'eva', password: secret('eva') });
+  const data = { title: 'Offen', content: { questions: [question('all')] } };
+  const { id } = (await nils.req('POST', '/api/quizzes', data)).body;
+  assert.deepEqual((await eva.req('GET', '/api/quizzes')).body, []);
+  assert.equal((await eva.req('POST', '/api/rounds', { quizId: id })).status, 404);
+
+  await nils.req('PUT', `/api/quizzes/${id}`, { ...data, public: true });
+  const [seen] = (await eva.req('GET', '/api/quizzes')).body;
+  assert.deepEqual([seen.id, seen.mine, seen.owner, seen.content], [id, false, 'nils', undefined]);
+  assert.equal((await eva.req('GET', `/api/quizzes/${id}`)).status, 404);
+  assert.equal((await eva.req('PUT', `/api/quizzes/${id}`, data)).status, 404);
+  assert.equal((await eva.req('DELETE', `/api/quizzes/${id}`)).status, 404);
+  assert.equal((await browser(ctx).req('GET', '/api/quizzes')).status, 401);
+  assert.equal((await eva.req('POST', '/api/rounds', { quizId: id })).status, 200);
+  const round = (await eva.req('GET', '/api/rounds')).body[0];
+  assert.equal((await nils.req('POST', `/api/rounds/${round.id}/restart`)).status, 404);
+
+  // Wieder privat und geändert: Evas Runde behält ihren Stand.
+  await nils.req('PUT', `/api/quizzes/${id}`, { ...data, title: 'Neu' });
+  assert.equal((await eva.req('POST', `/api/rounds/${round.id}/restart`)).status, 200);
+  assert.equal((await eva.req('GET', '/api/rounds')).body[0].title, 'Offen');
+  assert.deepEqual((await eva.req('GET', '/api/quizzes')).body, []);
+});

@@ -16,8 +16,17 @@ const remove = (url, question) => busy(async () => {
   await load();
 });
 
+const play = (q) => h('button.btn.primary', {
+  onclick: busy(async () => {
+    const { code } = await api('POST', '/api/rounds', { quizId: q.id });
+    location.href = `/leiten/${code}`;
+  }),
+}, 'Runde starten');
+
 async function load() {
-  const [quizzes, rounds] = await Promise.all([api('GET', '/api/quizzes'), api('GET', '/api/rounds')]);
+  const [all, rounds] = await Promise.all([api('GET', '/api/quizzes'), api('GET', '/api/rounds')]);
+  const quizzes = all.filter((q) => q.mine);
+  const shared = all.filter((q) => !q.mine);
   mount(app,
     h('header.top',
       h('a.logo', { href: '/' }, 'Quiztory'),
@@ -45,17 +54,18 @@ async function load() {
       h('div.section-head', h('h1', 'Deine Quizze'), h('a.btn.primary', { href: '/quiz/neu' }, 'Neues Quiz')),
       quizzes.length
         ? h('ul.rows', quizzes.map((q) => h('li',
-          h('div.info', h('strong', q.title), h('span.muted', plural(q.questions, 'Frage', 'Fragen'), ' · ', date.format(q.updatedAt))),
+          h('div.info', h('strong', q.title), h('span.muted', plural(q.questions, 'Frage', 'Fragen'), ' · ', date.format(q.updatedAt), ' · ', q.public ? 'Für alle Gamemaster' : 'Privat')),
           h('div.actions',
-            h('button.btn.primary', {
-              onclick: busy(async () => {
-                const { code } = await api('POST', '/api/rounds', { quizId: q.id });
-                location.href = `/leiten/${code}`;
-              }),
-            }, 'Runde starten'),
+            play(q),
             h('a.btn', { href: `/quiz/${q.id}` }, 'Bearbeiten'),
             h('button.btn.danger', { onclick: remove(`/api/quizzes/${q.id}`, `Quiz „${q.title}“ löschen? Das lässt sich nicht rückgängig machen.`) }, 'Löschen')))))
         : h('p.muted', 'Noch keine Quizze. Leg dein erstes an, dann kannst du eine Runde starten.')),
+
+    shared.length > 0 && h('section.card',
+      h('h2', 'Quizze von anderen'),
+      h('ul.rows', shared.map((q) => h('li',
+        h('div.info', h('strong', q.title), h('span.muted', plural(q.questions, 'Frage', 'Fragen'), ' · von ', q.owner)),
+        h('div.actions', play(q)))))),
   );
 }
 

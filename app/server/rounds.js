@@ -138,7 +138,8 @@ export function roundService({ store, quizzes, config }) {
         })),
 
     create(owner, quizId) {
-      const quiz = quizzes.get(quizId, owner);
+      const quiz = quizzes.playable(quizId, owner);
+      if (!quiz) throw new UserError('Dieses Quiz gibt es nicht.', 404);
       const round = {
         schema: 1, id: randomUUID(), code: newCode((c) => [...rounds.values()].some((r) => r.code === c)),
         owner, quizId, title: quiz.title, mode: quiz.mode, content: quiz.content,
@@ -152,8 +153,9 @@ export function roundService({ store, quizzes, config }) {
     /** Zurück in die Lobby mit denselben Spielern und dem aktuellen Stand des Quiz. */
     restart(id, owner) {
       const round = own(id, owner);
-      const quiz = quizzes.find(round.quizId);
-      if (quiz?.owner === owner) Object.assign(round, { title: quiz.title, mode: quiz.mode, content: quiz.content });
+      // Gelöscht oder wieder privat: Dann bleibt der Stand, mit dem die Runde angelegt wurde.
+      const quiz = quizzes.playable(round.quizId, owner);
+      if (quiz) Object.assign(round, { title: quiz.title, mode: quiz.mode, content: quiz.content });
       round.status = 'lobby';
       round.game = null;
       changed(round);

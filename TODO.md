@@ -40,7 +40,8 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 - [x] Bilder mit Aufdecken von vier Seiten und Unschärfe (D037)
 - [x] Mündliche Antwort (D038)
 - [x] Song-Fragen (D042)
-- [ ] [Vorschlag] Schätzfragen
+- [x] Schätzfragen (D044)
+- [x] Quizze privat oder für alle Gamemaster (D045)
 - [ ] [Vorschlag] Mehr als 4 Spieler testen
 
 ## Danach
