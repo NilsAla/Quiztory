@@ -349,3 +349,12 @@ Umsetzung, noch nicht einzeln bestätigt:
 - Acht Ersatzcodes, jeder gilt einmal. Als letzter Ausweg `mfa-off` auf dem
   Server.
 - Andere Admins können sie im Web nicht zurücksetzen.
+
+## D060 – Quizmaster kann mitraten (23.12.2026)
+Der Schalter "Ich rate mit" verdeckt dem Quizmaster die Lösung, bis der
+Erste buzzert oder alle geantwortet haben. Punkte bekommt er dabei nicht.
+
+Umsetzung, noch nicht einzeln bestätigt:
+- Bilder werden für ihn dann genauso langsam aufgedeckt wie für alle.
+- Antworten der anderen bleiben ebenfalls verdeckt.
+- Reihum: verdeckt bis zur ersten Antwort. Mündlich deckt er selbst auf.

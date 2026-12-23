@@ -585,3 +585,11 @@ p.answers-title { margin: 0; }
 .mfa-qr { justify-self: center; }
 .mfa-secret { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 650; overflow-wrap: anywhere; user-select: all; }
 .recovery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 8px 16px; padding: 16px; border-radius: 14px; background: var(--inset); font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 650; }
+
+/* Mitraten: Lösung für den Quizmaster verdeckt */
+.stage-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
+.guess-box { display: grid; justify-items: center; gap: 2px; max-width: 420px; }
+.solution.covered { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; width: 100%; min-height: 52px; border: 0; background: var(--inset); color: var(--ink); font: inherit; font-size: 1.1rem; text-align: left; cursor: pointer; }
+.preview .solution.covered { background: var(--surface); }
+.blurred { display: inline-block; filter: blur(7px); user-select: none; -webkit-user-select: none; }
+.peek { display: inline-flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: 600; }

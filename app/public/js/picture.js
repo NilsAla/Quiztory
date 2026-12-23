@@ -6,18 +6,19 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const TRIES = 5;
 let current = null; // { key, el, shown, want, loading }
 
-export function picture(code, game, { gm = false } = {}) {
+/** full: ganz zeigen, egal wie weit die Spieler sind. Das darf nur der Quizmaster. */
+export function picture(code, game, { gm = false, full = gm } = {}) {
   const image = game.image;
   if (!image) { current = null; return null; }
   const key = `${game.index}-${image.version}-${image.effect}`;
-  const stage = gm ? image.last : image.stage;
+  const stage = full ? image.last : image.stage;
   if (current?.key !== key || stage < current.want.stage) {
     const el = h('div.picture', { role: 'img', 'aria-label': 'Bild zur Frage' });
     el.style.setProperty('--ratio', image.width / image.height);
     current = { key, el, shown: -1, want: null, loading: false };
   }
-  current.want = { ...image, stage, url: `/api/play/${encodeURIComponent(code)}/image/${game.index}/${stage}?v=${image.version}-${image.effect}${gm ? '&gm' : ''}` };
-  if (!current.loading) follow(current, gm);
+  current.want = { ...image, stage, instant: full, url: `/api/play/${encodeURIComponent(code)}/image/${game.index}/${stage}?v=${image.version}-${image.effect}${gm ? '&gm' : ''}` };
+  if (!current.loading) follow(current);
   return current.el;
 }
 
@@ -25,7 +26,7 @@ export function picture(code, game, { gm = false } = {}) {
  * Lädt immer eine Stufe nach der anderen und zeigt jede, die ankommt. Dauert das Laden
  * länger als ein Schritt, werden Stufen übersprungen. Das Bild bleibt nie stehen.
  */
-async function follow(view, gm) {
+async function follow(view) {
   view.loading = true;
   let failed = 0;
   while (current === view && view.shown < view.want.stage && failed < TRIES) {
@@ -42,12 +43,12 @@ async function follow(view, gm) {
       continue;
     }
     failed = 0;
-    show(view, img, stage, gm);
+    show(view, img, stage);
   }
   view.loading = false; // nach zu vielen Fehlern: beim nächsten Zustand noch mal versuchen
 }
 
-function show(view, img, stage, gm) {
+function show(view, img, stage) {
   const image = view.want;
   const before = view.shown;
   view.shown = stage;
@@ -62,7 +63,7 @@ function show(view, img, stage, gm) {
   const clean = () => old.forEach((o) => o.remove());
   // Beim Aufdecken geht es gleichmäßig weiter, nach dem Auflösen schnell.
   const duration = image.running ? image.stepMs : 350;
-  if (calm.matches || gm) return clean();
+  if (calm.matches || image.instant) return clean();
 
   let frames = [{ opacity: 0 }, { opacity: 1 }];
   if (side) {

@@ -1,4 +1,5 @@
 import { api, busy, formatNumber, h, INPUT_NAMES, LETTERS, mount, plural, toast } from './common.js';
+import { covered, coveredSolution, guessToggle, withoutSpoilers } from './guess.js';
 import { intro } from './intro.js';
 import { credit, picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
@@ -14,6 +15,7 @@ let inviteFor = null;
 let room;
 const introSeen = { key: '', at: 0 };
 
+const redraw = () => room.redraw();
 const show = (q, value) => (q.kind === 'options' ? `${LETTERS[value]}: ${q.options[value]}` : `„${value}“`);
 
 function loadInvite(s) {
@@ -56,7 +58,8 @@ function lobby(s) {
       },
     }, icon('copy'), 'Link kopieren'),
     h('button.btn.primary.big', { id: 'start', disabled: !s.players.length, onclick: () => room.send('start') },
-      s.players.length ? `Mit ${plural(s.players.length, 'Spieler', 'Spielern')} starten` : 'Warte auf Spieler'));
+      s.players.length ? `Mit ${plural(s.players.length, 'Spieler', 'Spielern')} starten` : 'Warte auf Spieler'),
+    h('div.guess-box', guessToggle(redraw), h('p.muted', 'Die Lösung bleibt für dich verdeckt, bis der Erste buzzert oder alle geantwortet haben.')));
 }
 
 const clock = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
@@ -135,20 +138,22 @@ function revealState({ image, phase, buzz }) {
   return phase === 'question' && buzz ? `${text}, angehalten` : text;
 }
 
-const text = (s) => {
+const text = (state) => {
+  const secret = covered(state);
+  const s = secret ? withoutSpoilers(state) : state;
   const g = s.game;
   const q = g.question;
   return [
     h('h1.question-text', q.text),
-    picture(s.code, g, { gm: true }),
+    picture(s.code, g, { gm: true, full: !secret }),
     credit(g.credit),
     g.phase !== 'intro' && g.image && g.image.effect !== 'none' && h('p.muted.reveal-state', revealState(g)),
-    q.kind === 'options'
-      ? h('ol.gm-options', { class: g.phase === 'reveal' ? 'resolved' : '' }, q.options.map((o, i) => h('li', { class: `${i === g.solution ? 'correct' : ''} ${o.length > 16 ? 'long' : ''}` },
+    q.kind === 'options' && h('ol.gm-options', { class: g.phase === 'reveal' ? 'resolved' : '' }, q.options.map((o, i) => h('li', { class: `${i === g.solution ? 'correct' : ''} ${o.length > 16 ? 'long' : ''}` },
         h('span.badge', LETTERS[i]),
         h('span.option-text', o, i === g.solution && h('span.right-tag', 'Richtig')),
-        picked(s, i))))
-      : h('p.solution', 'Lösung: ', h('strong', q.kind === 'estimate' ? formatNumber(g.solution) : g.solution)),
+        picked(s, i)))),
+    secret ? coveredSolution(s, redraw)
+      : q.kind !== 'options' && h('p.solution', 'Lösung: ', h('strong', q.kind === 'estimate' ? formatNumber(g.solution) : g.solution)),
   ];
 };
 
@@ -157,10 +162,12 @@ function question(s) {
   const g = s.game;
   const q = g.question;
   return h('section.card.stage',
-    h('p.muted', g.phase === 'intro' ? 'Das sehen gerade alle:' : `${INPUT_NAMES[q.input]} · ${q.points} Punkte${q.penalty ? ', falsch kostet Punkte' : ''}`),
+    h('div.stage-head',
+      h('p.muted', g.phase === 'intro' ? 'Das sehen gerade alle:' : `${INPUT_NAMES[q.input]} · ${q.points} Punkte${q.penalty ? ', falsch kostet Punkte' : ''}`),
+      guessToggle(redraw)),
     g.phase === 'intro'
       ? [intro(s), h('div.preview', h('p.muted', 'Nur du siehst schon die Frage:'), text(s)), songPanel(s)]
-      : [text(s), songPanel(s), notes(s, (a) => g.phase === 'judging' && judge(a.playerId, a.correct))],
+      : [text(s), songPanel(s), !covered(s) && notes(s, (a) => g.phase === 'judging' && judge(a.playerId, a.correct))],
     h('div.control', control(s)));
 }
 
