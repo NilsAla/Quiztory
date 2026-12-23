@@ -21,6 +21,7 @@ const KINDS = {
   buzzer: '"buzzer": Wer zuerst drückt, sagt die Antwort laut. "answer" ist kurz und eindeutig, am besten ein Name oder Begriff.',
   hints: '"hints": Etwas wird Tipp für Tipp beschrieben, wer es zuerst errät, buzzert. "answer" ist das Gesuchte (Person, Ort, Ding, Werk). "hints" enthält genau fünf kurze Tipps vom sehr schweren zum sehr leichten, jeder für sich wahr, keiner nennt die Lösung. "question" fragt nur nach der Art, z. B. "Welche Person wird gesucht?".',
   order: '"order": Dinge in die richtige Reihenfolge bringen. "sorted" enthält genau fünf kurze Einträge, schon richtig sortiert und ohne die Werte dahinter. Die Reihenfolge ist eindeutig, die Werte liegen klar auseinander. "question" nennt die Richtung, z. B. "Sortiere vom ältesten zum neuesten".',
+  quickfire: '"quickfire": Reihum bekommt jeder eine eigene Frage und muss sofort laut antworten, danach wird die dümmste Antwort gewählt. "prompts" enthält genau zwölf kurze, lustige offene Fragen, auf die einem unter Druck gern Quatsch einfällt, z. B. "Nenn etwas, das man nicht mit in die Sauna nimmt". Eine richtige Antwort gibt es hier nicht. "question" ist eine kurze Überschrift.',
   chain: '"chain": Reihum wird geraten, ob ein Eintrag früher oder später, weniger oder mehr, kleiner oder größer ist als der davor. "entries" enthält genau 13 Einträge mit kurzem "label" und belegbarer Zahl in "number", in bunt gemischter Reihenfolge, nie sortiert, keine zwei gleichen Zahlen. "compare" ist "time" bei Jahreszahlen, "amount" bei Mengen, "size" bei Maßen. "question" nennt, worum es geht, samt Einheit, z. B. "Wann ist der Film erschienen?".',
 };
 export const GENERATE_LIMITS = { topic: 500, minCount: 3, maxCount: 30 };
@@ -55,7 +56,7 @@ export function request(wishes) {
     'Du schreibst Fragen für einen Quizabend unter Freunden, auf Deutsch und mit deutscher Rechtschreibung.',
     'Regeln:',
     '- Nur Fakten, bei denen du dir sicher bist. Lass Zweifelhaftes, Umstrittenes und alles weg, was sich bald ändern kann.',
-    '- Jede Frage hat genau eine richtige Antwort. Die Frage verrät die Antwort nicht.',
+    '- Jede Frage hat genau eine richtige Antwort, außer bei "quickfire". Die Frage verrät die Antwort nicht.',
     '- Keine zwei Fragen fragen nach demselben. Mische die Fragearten.',
     '- Fragen sind kurz und gut vorlesbar, höchstens zwei Sätze.',
     '- Felder, die für eine Frageart keine Rolle spielen, bleiben leer ("" oder [] oder 0).',
@@ -81,6 +82,7 @@ export function request(wishes) {
     question: text, answer: text, wrong: { type: 'array', items: text }, number: { type: 'number' },
     ...(wishes.kinds.includes('hints') && { hints: { type: 'array', items: text } }),
     ...(wishes.kinds.includes('order') && { sorted: { type: 'array', items: text } }),
+    ...(wishes.kinds.includes('quickfire') && { prompts: { type: 'array', items: text } }),
     ...(wishes.kinds.includes('chain') && {
       compare: { type: 'string', enum: WORDS },
       entries: { type: 'array', items: { type: 'object', required: ['label', 'number'], properties: { label: text, number: { type: 'number' } } } },
@@ -112,6 +114,7 @@ export function toQuestion(raw, image) {
   if (image) settings.effect = { type: ['buzzer', 'hints'].includes(raw.type) && raw.pictureIsQuestion ? 'blur' : 'none', seconds: 20 };
   if (raw.type === 'estimate') return { content: { ...base, kind: 'estimate', solution: raw.number }, settings };
   if (raw.type === 'order') return { content: { ...base, kind: 'order', items: raw.sorted }, settings };
+  if (raw.type === 'quickfire') return { content: { ...base, kind: 'quickfire', prompts: raw.prompts }, settings };
   if (raw.type === 'chain') return { content: { ...base, kind: 'chain', words: raw.compare, entries: raw.entries }, settings: { ...settings, points: 50 } };
   if (raw.type === 'hints') {
     return { content: { ...base, kind: 'spoken', solution: raw.answer, hints: raw.hints }, settings: { ...settings, input: 'buzzer', answerSeconds: 10 } };

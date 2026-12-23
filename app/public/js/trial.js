@@ -21,6 +21,8 @@ export function trialBar(s, room) {
   if (g.phase === 'intro') return bar(button('open', 'Frage zeigen', () => { looked = -1; lead('open', { index: g.index }); }));
   if (g.phase === 'reveal') return bar(button('next', g.index + 1 === g.total ? 'Zum Ergebnis' : 'Nächste Frage', () => lead('next', { index: g.index })));
 
+  if (g.quick) return bar(button('step', g.quick.step + 1 < g.quick.steps ? 'Nächste Frage' : 'Fertig', () => lead('step', { step: g.quick.step })), h('p.muted', 'Abgestimmt wird erst mit mehreren Spielern.'));
+
   const own = g.answers?.find((a) => a.playerId === s.me);
   if (g.phase === 'judging' && !own) return bar(button('close', 'Auflösen', () => lead('close')));
 

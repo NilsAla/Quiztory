@@ -230,7 +230,7 @@ input[type=range] { min-height: 36px; padding: 0; border: 0; background: none !i
 .todo { color: var(--bad); font-weight: 650; }
 
 /* Frageart: große Kacheln, eine ist gedrückt */
-.type-buttons, .types .chip-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.type-buttons, .types .chip-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .type-button, .types .chip > span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 92px; padding: 10px 6px; border: 0; border-radius: 18px; background: var(--inset); color: var(--ink); font: inherit; font-size: .95rem; font-weight: 700; text-align: center; cursor: pointer; transition: transform .12s, background .12s; }
 .type-button { background: var(--surface); box-shadow: 0 4px 0 var(--edge); }
 .type-button:hover { transform: translateY(-2px); }
@@ -318,7 +318,6 @@ p.answers-title { margin: 0; }
   .picture-edit, .answer-grid { grid-template-columns: minmax(0, 1fr); }
   .type-buttons, .types .chip-row { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
   .type-button, .types .chip { grid-column: span 2; }
-  :is(.type-button, .types .chip):nth-child(n+7) { grid-column: span 3; }
   .type-button, .types .chip > span { min-height: 78px; gap: 5px; }
   .type-button .emoji, .types .emoji { font-size: 1.7rem; }
 }
@@ -663,3 +662,20 @@ p.answers-title { margin: 0; }
 .feedback-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ask:has(.report) { width: min(760px, calc(100vw - 32px)); grid-template-columns: minmax(0, 1fr); }
 .report { max-height: 42dvh; margin: 0; padding: 14px; overflow: auto; border-radius: 14px; background: var(--inset); font: 500 .82rem/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Quick Fire */
+.quick-card { display: grid; gap: 8px; padding: 20px; border-radius: 20px; background: var(--inset); }
+.play .quick-card { background: var(--surface); }
+.quick-card.own { box-shadow: inset 0 0 0 3px var(--accent); }
+.quick-turn { margin: 0; color: var(--muted); font-weight: 650; }
+.quick-prompt { margin: 0; font-size: clamp(1.4rem, 6vw, 1.9rem); font-weight: 750; line-height: 1.2; overflow-wrap: anywhere; }
+.quick-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.quick-list li { display: grid; gap: 8px; padding: 12px 14px; border-radius: 16px; background: var(--inset); }
+.play .quick-list li { background: var(--surface); }
+.quick-list .lost { box-shadow: inset 0 0 0 2px var(--wrong); }
+.quick-who, .quick-voters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.quick-loss { margin-left: auto; padding: 3px 10px; border-radius: 8px; background: var(--wrong); color: #fff; font-weight: 800; }
+.quick-prompts { overflow-wrap: anywhere; }
+.tile.vote { flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.tile.vote strong { font-size: 1.15rem; }
+.tile.vote .quick-prompts { font-size: .92rem; font-weight: 550; opacity: .8; }

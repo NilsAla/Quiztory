@@ -527,3 +527,50 @@ test('Früher oder später: Ankündigung, vorzeitig auflösen, wenige Einträge,
   assert.throws(bad({ entries: [{ label: 'A', number: 'viele' }, ...chainQuestion().content.entries] }), /Startpunkt braucht eine Zahl/);
   assert.throws(() => quiz(options({ input: 'chain' })), /Antwortart/);
 });
+
+// ---------- Quick Fire
+const quick = (n = 5, settings) => ({ content: { kind: 'quickfire', text: 'Schnell!', prompts: Array.from({ length: n }, (_, i) => `Frage ${i + 1}?`) }, settings: { points: 100, ...settings } });
+
+test('Quick Fire: jeder bekommt eine eigene Frage, die meisten Stimmen verlieren', () => {
+  const c = quiz(quick()); const x = ctx(); const g = mode.start(c, x);
+  const v = (who = P('a')) => mode.view(g, c, x, who).quick;
+  assert.deepEqual([v().steps, v().prompt, mode.view(g, c, x, P('a')).turn.playerId], [3, 'Frage 1?', 'a']);
+  assert.ok(!JSON.stringify(v()).includes('Frage 2')); // die nächste kennt noch keiner
+  assert.throws(() => act(g, c, x, P('a'), 'vote', { playerId: 'b' }), /alle dran/);
+  assert.throws(() => act(g, c, x, P('a'), 'step', { step: 0 }), /geht gerade nicht/);
+  act(g, c, x, gm, 'step', { step: 0 });
+  assert.throws(() => act(g, c, x, gm, 'step', { step: 0 }), /schon dran/); // Doppelklick
+  act(g, c, x, gm, 'step', { step: 1 }); act(g, c, x, gm, 'step', { step: 2 });
+  assert.equal(v().stage, 'vote');
+  assert.throws(() => act(g, c, x, P('a'), 'vote', { playerId: 'a' }), /Dich selbst/);
+  assert.throws(() => act(g, c, x, P('a'), 'vote', { playerId: '__proto__' }), /gibt es nicht/);
+  act(g, c, x, P('a'), 'vote', { playerId: 'c' }); act(g, c, x, P('a'), 'vote', { playerId: 'b' }); // umentschieden
+  act(g, c, x, P('c'), 'vote', { playerId: 'b' });
+  assert.deepEqual([v(P('b')).voted, v(P('b')).mine, v(P('b')).result], [['a', 'c'], null, null]); // geheim bis zum Auflösen
+  assert.equal(v(P('a')).mine, 'b');
+  act(g, c, x, P('b'), 'vote', { playerId: 'a' });
+  act(g, c, x, gm, 'close');
+  assert.deepEqual(g.scores, { a: 0, b: -100, c: 0 });
+  assert.deepEqual(v().result[0], { playerId: 'b', voters: ['a', 'c'], lost: true });
+});
+
+test('Quick Fire: Gleichstand trifft alle, ohne Stimmen keinen, allein ohne Abstimmung', () => {
+  const e = quiz(quick(4)); const y = ctx(); const early = mode.start(e, y);
+  act(early, e, y, gm, 'close'); // früher zur Abstimmung: Nur wer dran war, ist wählbar
+  assert.equal(early.phase, 'question');
+  assert.throws(() => act(early, e, y, P('a'), 'vote', { playerId: 'c' }), /gibt es nicht/);
+  act(early, e, y, gm, 'close');
+  assert.deepEqual(early.scores, { a: 0, b: 0, c: 0 });
+
+  const c = quiz(quick(4)); const x = ctx(['a', 'b']); const g = mode.start(c, x);
+  for (let step = 0; step < 4; step++) act(g, c, x, gm, 'step', { step });
+  act(g, c, x, P('a'), 'vote', { playerId: 'b' }); act(g, c, x, P('b'), 'vote', { playerId: 'a' });
+  act(g, c, x, gm, 'close');
+  assert.deepEqual(g.scores, { a: -100, b: -100 });
+
+  const solo = ctx(['a']); const s = mode.start(quiz(quick(4)), solo);
+  for (let step = 0; step < 4; step++) act(s, quiz(quick(4)), solo, gm, 'step', { step });
+  assert.equal(s.phase, 'reveal');
+  assert.throws(() => quiz(quick(3)), /4 bis 20 Fragen/);
+  assert.equal(quiz(quick(4, { penalty: true, input: 'all' })).questions[0].settings.input, 'quickfire');
+});

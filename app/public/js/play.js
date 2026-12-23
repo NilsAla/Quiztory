@@ -5,6 +5,7 @@ import { intro } from './intro.js';
 import { credit, picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
+import { quickBoard, quickStatus, quickVote } from './quick.js';
 import { follow, soundReady, unlock } from './sound.js';
 import { icon } from './icons.js';
 import { renameMe } from './names.js';
@@ -39,7 +40,7 @@ function ranking(s) {
 /** Darf ich gerade antworten? */
 function canAnswer(s) {
   const g = s.game;
-  if (g.phase !== 'question' || g.question.kind === 'spoken') return false;
+  if (g.phase !== 'question' || ['spoken', 'quickfire'].includes(g.question.kind)) return false; // mündlich
   if (g.question.input === 'buzzer') return g.buzz?.playerId === s.me && g.buzz.answer === null;
   if (s.paused) return false;
   if (g.chain) return g.turn?.playerId === s.me;
@@ -54,6 +55,7 @@ function statusLine(s) {
 
   const worth = g.hints?.worth ?? q.points;
 
+  if (g.quick) return quickStatus(s);
   if (g.phase === 'reveal' && g.chain) {
     const { right, total, points } = chainTotal(g, s.me);
     return total ? h('p.status', { class: points > 0 ? 'good' : '' }, `${right} von ${total} richtig${points ? `, ${signed(points)}` : ''}`) : h('p.status', 'Aufgelöst');
@@ -97,6 +99,7 @@ function answerArea(s) {
   const enabled = canAnswer(s);
   const mine = g.answers?.find((a) => a.playerId === s.me)?.value;
 
+  if (g.quick) return quickVote(s, (playerId) => room.send('vote', { playerId }));
   if (g.chain) return g.phase !== 'reveal' && chainButtons(s, enabled, (value) => room.send('answer', { value }));
   if (q.kind === 'order') {
     const { items } = g.order;
@@ -209,7 +212,8 @@ function draw(s) {
           picture(s.code, g),
           credit(g.credit),
           hintBoard(g),
-          chainBoard(s)),
+          chainBoard(s),
+          quickBoard(s)),
         h('div.reply',
           h('div.live-line', { 'aria-live': 'polite' }, statusLine(s)),
           timer(s),

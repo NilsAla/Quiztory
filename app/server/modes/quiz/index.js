@@ -3,6 +3,7 @@ import { validate, LIMITS } from './validate.js';
 import { all } from './inputs/all.js';
 import { buzzer } from './inputs/buzzer.js';
 import { chain } from './inputs/chain.js';
+import { quickfire } from './inputs/quickfire.js';
 import { turns } from './inputs/turns.js';
 import * as generate from './generate.js';
 import { hints } from './hints.js';
@@ -10,13 +11,13 @@ import { order } from './order.js';
 import { reveal } from './reveal.js';
 import { song } from './song.js';
 
-const inputs = { all, buzzer, turns, chain };
+const inputs = { all, buzzer, turns, chain, quickfire };
 const inputOf = (q) => inputs[q.settings.input];
 
 function begin(game, content, ctx, index) {
   const q = content.questions[index];
   Object.assign(game, { index, attempts: [] });
-  for (const key of ['answers', 'buzz', 'turn', 'chain']) delete game[key];
+  for (const key of ['answers', 'buzz', 'turn', 'chain', 'quick']) delete game[key];
   reveal.begin(game, q);
   song.begin(game, q);
   hints.begin(game, q);
@@ -68,6 +69,10 @@ function handle(game, content, ctx, actor, action) {
       return;
     case 'hint':
       hints.more(game, q);
+      return;
+    case 'step':
+      if (game.phase !== 'question' || !input.step) throw new UserError('Das geht gerade nicht.');
+      input.step(game, q, ctx, action);
       return;
     case 'skip':
       if (game.phase !== 'question' || !input.skip) throw new UserError('Das geht gerade nicht.');

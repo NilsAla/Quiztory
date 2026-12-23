@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { chips } from './ui.js';
 
 export const WORDS = { time: ['Früher', 'Später'], amount: ['Weniger', 'Mehr'], size: ['Kleiner', 'Größer'] };
-export const LIST_LIMITS = { hints: [3, 5], order: [3, 6], chain: [5, 21] }; // wie in server/modes/quiz/validate.js
+export const LIST_LIMITS = { hints: [3, 5], order: [3, 6], chain: [5, 21], quickfire: [4, 20] }; // wie in server/modes/quiz/validate.js
 
 const ORDER_NOTE = 'Trag alles in der richtigen Reihenfolge ein. Für die Spieler wird gemischt.';
 const HINT_NOTE = 'Vom schwersten zum leichtesten. Jeder weitere Tipp kostet 20 % der Punkte.';
@@ -67,9 +67,17 @@ export function chainFields(c, k, edit, players = 4) {
     uneven.length > 0 && h('p.hint', `${items} Einträge gehen bei ${uneven.join(' oder ')} Spielern nicht auf. Dann bleiben die letzten weg, damit alle gleich oft drankommen. Mit 12 passt es immer.`));
 }
 
+export const quickFields = (c, k, edit) => h('div.answers',
+  h('p.answers-title', 'Fragen', h('span.muted', 'Jeder bekommt eine eigene. Es werden nur so viele gespielt, dass alle gleich oft drankommen.')),
+  rows({
+    k: `${k}-quick`, list: c.prompts, limits: LIST_LIMITS.quickfire, badge: (n) => String(n + 1), blank: () => '', edit, add: 'Frage',
+    cells: (prompt, n) => [{ long: true, value: prompt, set: (v) => { c.prompts[n] = v; }, placeholder: ['Nenn etwas, das man nicht in die Sauna mitnimmt', 'Was sagt man nie beim ersten Date?', 'Nenn ein Tier, das kein Haustier ist', 'Was findet man in jeder Küche?'][n % 4], 'aria-label': `Frage ${n + 1}` }],
+  }));
+
 /** Was fehlt noch? */
 export function missingInList(c) {
   if (c.kind === 'order') return c.items.some((i) => !i.trim()) && 'Ein Eintrag ist noch leer';
+  if (c.kind === 'quickfire') return c.prompts.some((p) => !p.trim()) && 'Eine Frage ist noch leer';
   if (c.kind === 'chain') return c.entries.some((e) => !e.label.trim() || !String(e.number).trim()) && 'Ein Eintrag ist noch leer';
   return c.hints?.some((x) => !x.trim()) && 'Ein Tipp ist noch leer';
 }

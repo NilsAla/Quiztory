@@ -4,16 +4,17 @@ import { icon } from './icons.js';
 import { WORDS } from './lists.js';
 
 const TITLES = { all: 'Alle antworten', buzzer: 'Buzzer-Frage', turns: 'Reihum' };
-const ANSWERS = { order: 'Der Reihe nach antippen', chain: 'Zwei Knöpfe, eine Wahl', options: 'Antwort antippen', open: 'Antwort eintippen', spoken: 'Antwort laut sagen', estimate: 'Zahl eintippen' };
+const ANSWERS = { quickfire: 'Antwort laut sagen', order: 'Der Reihe nach antippen', chain: 'Zwei Knöpfe, eine Wahl', options: 'Antwort antippen', open: 'Antwort eintippen', spoken: 'Antwort laut sagen', estimate: 'Zahl eintippen' };
 const EFFECTS = {
   none: 'Mit Bild', blur: 'Bild wird langsam scharf',
   top: 'Bild kommt von oben', bottom: 'Bild kommt von unten', left: 'Bild kommt von links', right: 'Bild kommt von rechts',
 };
 
 function hint(s) {
-  const { question: q, turn, song, hints } = s.game;
+  const { question: q, turn, song, hints, quick } = s.game;
   if (song) return 'Hör gut hin! Wer den Song erkennt, buzzert.';
   if (hints) return 'Tipp für Tipp wird es leichter. Wer früher buzzert, bekommt mehr Punkte.';
+  if (quick) return 'Jeder bekommt eine Frage. Danach wählt ihr die dümmste Antwort.';
   if (q.kind === 'order') return 'Bringt alles in die richtige Reihenfolge. Jeder richtige Platz zählt.';
   if (q.kind === 'estimate') return 'Wer am nächsten dran ist, bekommt die Punkte.';
   if (q.input === 'buzzer') return 'Finger bereit! Wer zuerst drückt, darf antworten.';
@@ -23,17 +24,18 @@ function hint(s) {
 }
 
 /** Eigene Namen und Symbole für Fragen, die mehr sind als ihre Antwortart. */
-function special({ question: q, song, hints, chain }) {
+function special({ question: q, song, hints, chain, quick }) {
   if (song) return ['Song-Frage', 'music'];
   if (hints) return ['Hinweis-Frage', 'eye'];
   if (chain) return [`${WORDS[chain.words][0]} oder ${WORDS[chain.words][1].toLowerCase()}?`, 'turns'];
+  if (quick) return ['Quick Fire', 'spark'];
   if (q.kind === 'order') return ['Sortieren', 'options'];
   if (q.kind === 'estimate') return ['Schätzfrage', 'estimate'];
   return [TITLES[q.input], q.input];
 }
 
 export function intro(s) {
-  const { question: q, hasImage, song, hints, chain } = s.game;
+  const { question: q, hasImage, song, hints, chain, quick } = s.game;
   const [title, symbol] = special(s.game);
   const facts = [
     song && (q.fromStart ? `Song immer von vorne, jedes Mal ${plural(q.snippetSeconds, 'Sekunde', 'Sekunden')} mehr` : `${plural(q.snippetSeconds, 'Sekunde', 'Sekunden')} Song am Stück`),
@@ -42,7 +44,7 @@ export function intro(s) {
     hasImage && EFFECTS[q.effect?.type ?? 'none'],
     hints && `${hints.total} Tipps`,
     chain && `${chain.steps} Einträge`,
-    hints ? `Bis zu ${plural(q.points, 'Punkt', 'Punkte')}` : `${plural(q.points, 'Punkt', 'Punkte')}${chain ? ' pro Antwort' : ''}`,
+    quick ? `Verlierer: −${plural(q.points, 'Punkt', 'Punkte')}` : hints ? `Bis zu ${plural(q.points, 'Punkt', 'Punkte')}` : `${plural(q.points, 'Punkt', 'Punkte')}${chain ? ' pro Antwort' : ''}`,
     q.penalty && 'Falsch kostet Punkte',
   ];
   return h('div.intro', { role: 'status' },

@@ -13,7 +13,7 @@ const keyOf = (s) => `${s.id}-${s.game.index}`;
 
 /** Ab hier darf der Quizmaster alles sehen, zum Bewerten muss er es sogar. */
 function settled(g) {
-  if (g.phase === 'judging' || g.phase === 'reveal') return true;
+  if (g.quick || g.phase === 'judging' || g.phase === 'reveal') return true;
   if (g.chain) return false; // nach jedem Eintrag kommt der nächste
   if (g.question.input === 'all') return g.allAnswered;
   return Boolean(g.buzz) || g.turn?.answer != null || g.attempts.some((a) => a.reason !== 'skipped');

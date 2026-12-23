@@ -6,6 +6,7 @@ import { intro } from './intro.js';
 import { credit, picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
+import { quickBoard } from './quick.js';
 import { follow, soundReady, unlock } from './sound.js';
 import { icon } from './icons.js';
 import { ask, header, menu, notice, progress } from './ui.js';
@@ -119,6 +120,17 @@ function control(s) {
       close(q.kind === 'open' ? 'Antworten schließen' : 'Auflösen', g.allAnswered),
     ];
   }
+  if (g.quick?.stage === 'ask') {
+    const { step, steps } = g.quick;
+    return [h('p.status', pill(s, g.turn.playerId), ' antwortet'),
+      h('div.actions',
+        h('button.btn.primary', { id: 'step', onclick: () => room.send('step', { step }) }, step + 1 < steps ? 'Weiter' : 'Zur Abstimmung'),
+        step + 1 < steps && step > 0 && close('Schon abstimmen'))];
+  }
+  if (g.quick) {
+    const open = s.players.filter((p) => !g.quick.voted.includes(p.id));
+    return [open.length ? h('p.status.waiting', 'Es fehlen noch', h('span.pills', open.map((p) => pill(s, p.id)))) : h('p.status.ready', 'Alle haben abgestimmt'), close('Auflösen', !open.length)];
+  }
   if (q.input === 'buzzer') {
     if (g.song?.count === 0) return [h('p.status', 'Buzzer sind gesperrt, bis der Song läuft'), close('Auflösen')];
     if (!g.buzz && g.hints && g.hints.nextWorth !== null) {
@@ -161,9 +173,10 @@ const text = (state) => {
         picked(s, i)))),
     hintBoard(g),
     chainBoard(s),
+    quickBoard(s),
     q.kind === 'order' && (g.solution ? orderList(g.solution) : h('ul.order-list', g.order.items.map((item) => h('li', h('span.option-text', item))))),
     secret ? coveredSolution(s, redraw)
-      : !['options', 'order', 'chain'].includes(q.kind) && h('p.solution', 'Lösung: ', h('strong', q.kind === 'estimate' ? formatNumber(g.solution) : g.solution)),
+      : !['options', 'order', 'chain', 'quickfire'].includes(q.kind) && h('p.solution', 'Lösung: ', h('strong', q.kind === 'estimate' ? formatNumber(g.solution) : g.solution)),
   ];
 };
 
@@ -173,7 +186,7 @@ function question(s) {
   const q = g.question;
   return h('section.card.stage',
     h('div.stage-head',
-      h('p.muted', g.phase === 'intro' ? 'Das sehen gerade alle:' : `${INPUT_NAMES[q.input]} · ${g.hints?.worth ?? q.points} Punkte${g.chain ? ' pro Antwort' : ''}${q.penalty ? ', falsch kostet Punkte' : ''}`),
+      h('p.muted', g.phase === 'intro' ? 'Das sehen gerade alle:' : `${INPUT_NAMES[q.input]} · ${g.hints?.worth ?? q.points} Punkte${g.chain ? ' pro Antwort' : g.quick ? ' Abzug' : ''}${q.penalty ? ', falsch kostet Punkte' : ''}`),
       guessToggle(redraw)),
     g.phase === 'intro'
       ? [intro(s), h('div.preview', h('p.muted', 'Nur du siehst schon die Frage:'), text(s)), songPanel(s)]

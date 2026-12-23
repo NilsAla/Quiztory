@@ -59,6 +59,8 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 - [x] Spieler umbenennen (D062)
 - [x] Hinweis-Fragen, Früher oder später, Sortieren (D063)
 - [x] Fehler und Ideen aus dem Spiel melden (D064)
+- [x] Fragenart Quick Fire (D065)
+- [ ] Fragenart Doodle (zeichnen und erraten)
 - [x] KI-Bild einmal mit echtem Gemini-Schlüssel testen
 - [ ] KI-Quizze mit echtem Gemini-Schlüssel ausprobieren
 - [ ] [Vorschlag] Mehr als 4 Spieler testen

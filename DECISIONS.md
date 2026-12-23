@@ -413,3 +413,15 @@ Umsetzung, noch nicht einzeln bestätigt: Jede Runde merkt sich die
 letzten 200 Schritte. Pro Anschluss gehen 10 Meldungen in 10 Minuten.
 Auf dem Handy ersetzt der Hilfe-Knopf während des Spiels den Schalter
 für hell und dunkel, weil oben kein Platz für beide ist.
+
+## D065 – Fragenart Quick Fire (23.12.2026)
+Reihum bekommt jeder eine eigene offene Frage und antwortet laut, nichts
+wird eingetippt. Danach stimmen alle Spieler ab, wer die dümmste Antwort
+gegeben hat. Wer die meisten Stimmen hat, bekommt Minuspunkte. Man kann
+sich nicht selbst wählen, bei Gleichstand verlieren alle mit den meisten
+Stimmen.
+
+Umsetzung, noch nicht einzeln bestätigt: 4 bis 20 Fragen, gespielt
+werden nur volle Durchgänge. Der Quizmaster schaltet weiter. Bis zum
+Auflösen kann man die Stimme noch ändern, danach sehen alle, wer wen
+gewählt hat. Ohne Stimmen verliert niemand.

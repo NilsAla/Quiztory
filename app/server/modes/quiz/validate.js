@@ -3,10 +3,12 @@ import { config } from '../../config.js';
 import { UserError } from '../../errors.js';
 import { parseNumber } from './number.js';
 
-export const LIMITS = { questions: 200, text: 500, answer: 200, minOptions: 2, maxOptions: 6, points: 100_000, minSeconds: 5, maxSeconds: 60, minAnswer: 2, maxAnswer: 60, minSnippet: 1, maxSnippet: 30, minHints: 3, maxHints: 5, minOrder: 3, maxOrder: 6, minChain: 4, maxChain: 20 };
+export const LIMITS = { questions: 200, text: 500, answer: 200, minOptions: 2, maxOptions: 6, points: 100_000, minSeconds: 5, maxSeconds: 60, minAnswer: 2, maxAnswer: 60, minSnippet: 1, maxSnippet: 30, minHints: 3, maxHints: 5, minOrder: 3, maxOrder: 6, minChain: 4, maxChain: 20, minPrompts: 4, maxPrompts: 20 };
 // spoken: Antwort wird gesagt, der Quizmaster entscheidet. estimate: Zahl, der nächste Tipp gewinnt.
 // order: in die richtige Reihenfolge bringen. chain: reihum früher oder später.
-export const KINDS = ['options', 'open', 'spoken', 'estimate', 'order', 'chain'];
+// quickfire: jeder beantwortet laut eine eigene Frage, danach wird abgestimmt.
+export const KINDS = ['options', 'open', 'spoken', 'estimate', 'order', 'chain', 'quickfire'];
+const OWN_INPUT = ['chain', 'quickfire']; // Arten mit eigenem Ablauf statt alle, Buzzer oder Reihum
 export const WORDS = ['time', 'amount', 'size']; // früher/später, weniger/mehr, kleiner/größer
 const EFFECTS = ['none', 'top', 'bottom', 'left', 'right', 'blur'];
 export const INPUTS = ['all', 'buzzer', 'turns'];
@@ -57,6 +59,8 @@ function question(raw, i, { findImage, findSong }) {
     content.correct = c.correct;
   } else if (kind === 'order') {
     content.items = distinct(list(c.items, LIMITS.minOrder, LIMITS.maxOrder, label, 'Einträge').map((item, n) => text(item, LIMITS.answer, `${label}Eintrag ${n + 1}`)), label);
+  } else if (kind === 'quickfire') {
+    content.prompts = distinct(list(c.prompts, LIMITS.minPrompts, LIMITS.maxPrompts, label, 'Fragen').map((p, n) => text(p, LIMITS.answer, `${label}Quick-Fire-Frage ${n + 1}`)), label);
   } else if (kind === 'chain') {
     content.words = oneOf(c.words, WORDS, `${label}Der Vergleich`);
     content.entries = list(c.entries, LIMITS.minChain + 1, LIMITS.maxChain + 1, label, 'Einträge samt Startpunkt').map((entry, n) => {
@@ -89,7 +93,7 @@ function question(raw, i, { findImage, findSong }) {
   if (!Number.isInteger(s.points) || s.points < 1 || s.points > LIMITS.points) {
     throw new UserError(`${label}Punkte müssen zwischen 1 und ${LIMITS.points} liegen.`);
   }
-  const input = kind === 'chain' ? 'chain' : oneOf(s.input, INPUTS, `${label}Antwortart`);
+  const input = OWN_INPUT.includes(kind) ? kind : oneOf(s.input, INPUTS, `${label}Antwortart`);
   if (kind === 'spoken' && input === 'all') {
     throw new UserError(`${label}Mündlich geht nur mit Buzzer oder Reihum.`);
   }
@@ -128,7 +132,7 @@ function question(raw, i, { findImage, findSong }) {
     settings: {
       input,
       points: s.points,
-      penalty: input !== 'all' && s.penalty === true,
+      penalty: input !== 'all' && kind !== 'quickfire' && s.penalty === true,
       editable: input === 'all' && s.editable === true,
       ...(effect && { effect }),
       ...(answerSeconds !== undefined && { answerSeconds }),
