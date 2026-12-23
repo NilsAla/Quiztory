@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { UserError } from './errors.js';
 import { modes } from './modes/index.js';
 import { newCode, normalizeCode } from './codes.js';
+import { cleanName, sameName } from './names.js';
 
 const TRIAL_IDLE_MS = 10 * 60_000; // so lange bleibt ein verlassener Probelauf liegen
 
@@ -225,12 +226,10 @@ export function roundService({ store, quizzes, results, config }) {
 
     /** Beitreten oder mit demselben Namen zurückkehren. Gibt das neue Token und den Namen zurück. */
     join(round, rawName, device) {
-      const name = String(rawName ?? '').replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim();
-      if (!name) throw new UserError('Gib deinen Namen ein.');
-      if (name.length > 20) throw new UserError('Der Name ist zu lang (höchstens 20 Zeichen).');
+      const name = cleanName(rawName);
       const token = randomBytes(24).toString('base64url');
 
-      const existing = round.players.find((p) => p.name.toLowerCase() === name.toLowerCase());
+      const existing = round.players.find((p) => sameName(p.name, name));
       if (existing) {
         if (context(round).players.find((p) => p.id === existing.id).online) {
           throw new UserError('Diesen Namen hat schon jemand.');
@@ -244,6 +243,16 @@ export function roundService({ store, quizzes, results, config }) {
       }
       changed(round);
       return { token, name: existing?.name ?? name };
+    },
+
+    /** Neuer Name mitten in der Runde. Punkte hängen an der id und bleiben. */
+    checkName(round, player, name) {
+      if (round.trial) throw new UserError('Im Probelauf hast du keinen Namen.');
+      if (round.players.some((p) => p.id !== player.id && sameName(p.name, name))) throw new UserError('Diesen Namen hat schon jemand.');
+    },
+    rename(round, player, name) {
+      player.name = name;
+      changed(round);
     },
 
     /** Für Runden, die schon liefen, bevor es die Gesamtrangliste gab. */

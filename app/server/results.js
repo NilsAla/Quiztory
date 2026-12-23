@@ -4,12 +4,13 @@
 // zusammenlegen kann. Die Ergebnisse selbst bleiben dabei unverändert, deshalb geht es auch zurück.
 import { createHash, randomUUID } from 'node:crypto';
 import { UserError } from './errors.js';
+import { cleanName } from './names.js';
 import { leaderboard } from './rounds.js';
 import { readJson, writeJson } from './storage.js';
 
 const MIN_PLAYERS = 2; // allein durchgeklickte Testrunden zählen nicht
 
-const keyOf = (p) => `${p.device}/${p.name.toLowerCase()}`;
+const keyOf = ({ device, name }) => `${device}/${name.toLowerCase()}`;
 const idOf = (key) => createHash('sha256').update(key).digest('hex').slice(0, 24);
 
 export function resultService(store, file) {
@@ -52,6 +53,19 @@ export function resultService(store, file) {
     return one;
   }
 
+  /** Punkte und Siege bleiben, und auch künftige Runden unter dem neuen Namen zählen weiter zur selben Person. */
+  function give({ root, devices }, name) {
+    const data = admin();
+    const known = new Set(store.all().flatMap((r) => r.players.filter((p) => p.device).map(keyOf)));
+    const keys = [...devices].map((device) => keyOf({ device, name })).filter((key) => rootOf(data.links, key) !== root);
+    if (keys.some((key) => known.has(key) || data.links.has(key))) {
+      throw new UserError('Im selben Browser hat schon jemand unter diesem Namen gespielt. Seid ihr dieselbe Person, kann ein Admin beide zusammenlegen.');
+    }
+    for (const key of keys) data.links.set(key, root);
+    data.names.set(root, name);
+    saveAdmin(data);
+  }
+
   return {
     /** Genau einmal aufrufen, wenn eine Runde zu Ende ist. Das Ergebnis bleibt, auch wenn sie gelöscht wird. */
     record(round) {
@@ -66,22 +80,33 @@ export function resultService(store, file) {
 
     ranking(device) {
       const rows = people();
-      return rows.map(({ name, score, wins, rounds, devices }) => ({
-        name, score, wins, rounds, me: devices.has(device), rank: 1 + rows.filter((o) => o.score > score).length,
+      return rows.map(({ id, name, score, wins, rounds, devices }) => ({
+        ...(devices.has(device) && { id }), name, score, wins, rounds, me: devices.has(device), rank: 1 + rows.filter((o) => o.score > score).length,
       }));
     },
 
-    // ---------- Nur für Admins
-    list: () => people().map(({ id, name, score, wins, rounds, lastAt, keys }) => ({ id, name, score, wins, rounds, lastAt, entries: keys.size })),
-
-    rename(id, rawName) {
-      const name = String(rawName ?? '').replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim();
-      if (!name || name.length > 20) throw new UserError('Der Name braucht 1 bis 20 Zeichen.');
-      const { root } = person(id);
-      const data = admin();
-      data.names.set(root, name);
-      saveAdmin(data);
+    /** Heißt der Spieler inzwischen anders? Gilt nur, wenn er unter dem neuen Namen dieselbe Person bleibt. */
+    nameOf(device, name) {
+      if (!device || !name) return name;
+      const { links, names } = admin();
+      const root = rootOf(links, keyOf({ device, name }));
+      const now = names.get(root) ?? name;
+      return rootOf(links, keyOf({ device, name: now })) === root ? now : name;
     },
+
+    owns: (device, id) => Boolean(device) && people().some((p) => p.id === id && p.devices.has(device)),
+
+    /** Der Spieler selbst ändert seinen Namen. Ohne beendete Runde gibt es hier noch nichts zu tun. */
+    renameOwn(device, from, to) {
+      const root = rootOf(admin().links, keyOf({ device, name: from }));
+      const one = people().find((p) => p.root === root);
+      if (one) give(one, to);
+    },
+
+    rename: (id, rawName) => give(person(id), cleanName(rawName)),
+
+    // ---------- Nur für Quizmaster und Admins
+    list: () => people().map(({ id, name, score, wins, rounds, lastAt, keys }) => ({ id, name, score, wins, rounds, lastAt, entries: keys.size })),
 
     /** Alles von id zählt ab jetzt zu into, auch künftige Runden. */
     merge(id, into) {

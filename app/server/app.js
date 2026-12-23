@@ -10,6 +10,7 @@ import { UserError } from './errors.js';
 import { limiter } from './limiter.js';
 import { mediaStore } from './media.js';
 import { quizService } from './quizzes.js';
+import { cleanName } from './names.js';
 import { resultService } from './results.js';
 import { roundService } from './rounds.js';
 import { songStore } from './songs.js';
@@ -154,7 +155,7 @@ export function createApp(config) {
   }
   function lastName(req) {
     try {
-      return decodeURIComponent(cookies(req).get('player_name') ?? '').slice(0, 20);
+      return results.nameOf(deviceOf(req)?.id, decodeURIComponent(cookies(req).get('player_name') ?? '').slice(0, 20));
     } catch {
       return '';
     }
@@ -265,12 +266,6 @@ export function createApp(config) {
       rounds.transfer(name, admin);
       return {};
     }],
-    ['PUT', /^\/api\/admin\/players\/(\w+)$/, async (req, res, id) => {
-      const { name } = await body(req);
-      requireAdmin(req);
-      results.rename(id, name);
-      return {};
-    }],
     ['POST', /^\/api\/admin\/players\/(\w+)\/merge$/, async (req, res, id) => {
       const { into } = await body(req);
       requireAdmin(req);
@@ -279,6 +274,30 @@ export function createApp(config) {
     }],
     ['POST', /^\/api\/admin\/players\/(\w+)\/split$/, (req, res, id) => (requireAdmin(req), results.split(id), {})],
     ['DELETE', /^\/api\/admin\/players\/(\w+)$/, (req, res, id) => (requireAdmin(req), results.forget(id), {})],
+
+    // Namen darf jeder Quizmaster ändern, Spieler nur ihren eigenen. Zusammenlegen und Löschen bleibt bei Admins.
+    ['GET', /^\/api\/players$/, (req) => (requireUser(req), results.list())],
+    ['PUT', /^\/api\/players\/(\w+)$/, async (req, res, id) => {
+      const { name } = await body(req);
+      if (!currentUser(req) && !results.owns(deviceOf(req)?.id, id)) throw new UserError('Du kannst nur deinen eigenen Namen ändern.', 403);
+      results.rename(id, name);
+      return {};
+    }],
+    /** Der eigene Name, mit code auch in der laufenden Runde. */
+    ['PUT', /^\/api\/player$/, async (req, res) => {
+      const raw = await body(req);
+      const name = cleanName(raw.name);
+      const round = raw.code ? findRound(req, raw.code) : null;
+      const player = round && playerOf(req, round);
+      if (round && !player) throw new UserError('Du bist nicht in dieser Runde.', 403);
+      if (player) rounds.checkName(round, player, name);
+      const id = player ? player.device : deviceOf(req)?.id;
+      if (!player && (!id || !lastName(req))) throw new UserError('Spiel erst mal eine Runde mit.', 403);
+      if (id) results.renameOwn(id, player ? player.name : lastName(req), name);
+      if (player) rounds.rename(round, player, name);
+      setCookie(req, res, 'player_name', encodeURIComponent(name), config.playerDays);
+      return { name };
+    }],
 
     ['GET', /^\/api\/ranking$/, (req) => {
       const me = deviceOf(req)?.id;

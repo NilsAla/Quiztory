@@ -368,3 +368,12 @@ Umsetzung, noch nicht einzeln bestätigt:
 - Getippte und mündliche Antworten bewertet man selbst.
 - Nichts wird gespeichert, auch nicht für die Gesamtrangliste.
 - Höchstens ein Probelauf je Account, ein neuer beendet den alten.
+
+## D062 – Spieler umbenennen (23.12.2026)
+Spieler ändern ihren eigenen Namen auf der Startseite, in der Lobby, in
+der laufenden Runde und in der Gesamtrangliste. Alle Quizmaster können
+in den Einstellungen die Namen aller Spieler ändern. Punkte und Siege
+bleiben. Zusammenlegen, Trennen und Löschen bleibt bei Admins (D054).
+
+Umsetzung, noch nicht einzeln bestätigt: Ein Name, unter dem im selben
+Browser schon jemand anderes gespielt hat, wird abgelehnt.

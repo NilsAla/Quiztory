@@ -1,5 +1,6 @@
 import { api, busy, formatNumber, h, mount, plural, toast } from './common.js';
 import { icon } from './icons.js';
+import { renamePlayer } from './names.js';
 import { ask, dialog, header, menu, notice, toggle } from './ui.js';
 
 const app = document.getElementById('app');
@@ -84,17 +85,6 @@ const createAccount = () => dialog('Neuer Account', (close) => {
 });
 
 // ---------- Spieler
-const rename = (p) => dialog(`${p.name} umbenennen`, (close) => h('form.stack', {
-  noValidate: true,
-  onsubmit: change(async (e) => { await api('PUT', `/api/admin/players/${p.id}`, { name: e.target.elements.name.value }); close(); }, 'Umbenannt.'),
-},
-h('div.field',
-  h('label', { for: 'player-name' }, 'Name in der Gesamtrangliste'),
-  h('input', { id: 'player-name', name: 'name', value: p.name, maxLength: 20, autocomplete: 'off' })),
-h('div.actions',
-  h('button.btn', { type: 'button', onclick: () => close() }, 'Abbrechen'),
-  h('button.btn.primary', 'Speichern'))));
-
 const stats = (p) => `${formatNumber(p.score)} Punkte, ${plural(p.rounds, 'Runde', 'Runden')}`;
 
 const merge = (p) => dialog(`${p.name} zusammenlegen`, (close) => h('form.stack', {
@@ -112,7 +102,7 @@ h('div.actions',
 const playerRow = (p) => h('li.row',
   h('div.row-main', h('p.row-name', p.name), h('p.meta', h('span', stats(p)), h('span', `zuletzt ${day.format(p.lastAt)}`), p.entries > 1 && h('span', icon('users'), `${p.entries} Einträge zusammengelegt`))),
   menu(`player-${p.id}`, `Mehr zu ${p.name}`, [
-    { label: 'Umbenennen', icon: 'edit', onclick: () => rename(p) },
+    { label: 'Umbenennen', icon: 'edit', onclick: () => renamePlayer(p, load) },
     data.players.length > 1 && { label: 'Zusammenlegen', icon: 'users', onclick: () => merge(p) },
     p.entries > 1 && {
       label: 'Wieder trennen', icon: 'turns',

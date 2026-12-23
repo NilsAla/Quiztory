@@ -5,6 +5,7 @@ import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
 import { follow, soundReady, unlock } from './sound.js';
 import { icon } from './icons.js';
+import { renameMe } from './names.js';
 import { trialBar, trialResult } from './trial.js';
 import { ask, header, notice, progress, themeButton } from './ui.js';
 
@@ -19,6 +20,8 @@ const nameOf = (s, id) => (id === s.me ? 'Du' : s.players.find((p) => p.id === i
 const verdict = (s) => (s.trial ? '' : '. Der Quizmaster entscheidet.');
 const show = (q, value) => (q.kind === 'options' ? `${LETTERS[value]}: ${q.options[value]}` : `„${value}“`);
 
+const rename = (s) => renameMe(s.players.find((p) => p.id === s.me).name, { code });
+
 /** Eigener Knopf für die Rangliste. Bleibt offen, bis man daneben tippt, und zählt live mit. */
 function ranking(s) {
   const rank = (p) => 1 + s.players.filter((o) => o.score > p.score).length; // Punktgleiche teilen sich den Platz
@@ -27,7 +30,8 @@ function ranking(s) {
     showAll && h('div.score-list',
       h('h2', 'Rangliste'),
       h('ol', [...s.players].sort((x, y) => y.score - x.score).map((p) =>
-        h('li', { class: p.id === s.me ? 'me' : '' }, h('span.rank', `${rank(p)}.`), h('span.name', p.name), h('span', String(p.score)))))));
+        h('li', { class: p.id === s.me ? 'me' : '' }, h('span.rank', `${rank(p)}.`), h('span.name', p.name), h('span', String(p.score))))),
+      h('button.btn.small', { type: 'button', id: 'rename', onclick: () => { showAll = false; room.redraw(); rename(s); } }, icon('edit'), 'Deinen Namen ändern')));
 }
 
 /** Darf ich gerade antworten? */
@@ -149,7 +153,9 @@ function draw(s) {
         h('h1', s.title),
         h('p', 'Du bist dabei. Gleich geht’s los!'),
         h('ul.names', s.players.map((p) => h('li', { class: `${p.id === s.me ? 'me' : ''} ${p.online ? '' : 'away'}` }, p.name))),
-        h('button.btn.small', { onclick: async () => { if (await ask('Runde verlassen?', { yes: 'Verlassen' })) room.send('leave'); } }, 'Verlassen')));
+        h('div.actions',
+          h('button.btn.small', { id: 'rename', onclick: () => rename(s) }, icon('edit'), 'Name ändern'),
+          h('button.btn.small', { onclick: async () => { if (await ask('Runde verlassen?', { yes: 'Verlassen' })) room.send('leave'); } }, 'Verlassen'))));
     return;
   }
   if (s.status === 'finished' && s.trial) {

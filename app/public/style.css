@@ -608,3 +608,5 @@ p.answers-title { margin: 0; }
   .compact.with-picture:has(+ .trial-bar) .buzzer { width: 96px; font-size: 1.1rem; }
   .compact.with-picture:has(+ .trial-bar) .picture { --max: 17dvh; }
 }
+
+.hero .link { justify-self: center; align-self: center; min-height: 32px; }

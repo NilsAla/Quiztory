@@ -1,6 +1,7 @@
 import { api, busy, h, mount } from './common.js';
 import { icon } from './icons.js';
 import { codeField } from './mfa.js';
+import { renameMe } from './names.js';
 import { header } from './ui.js';
 
 const app = document.getElementById('app');
@@ -37,6 +38,7 @@ mount(app,
   h('div.hero',
     h('img.hero-logo', { src: '/logo-hero.webp', alt: '', width: 383, height: 333 }),
     h('h1', player ? `Spiel mit, ${player}!` : 'Spiel mit!'),
+    player && h('button.link', { type: 'button', onclick: () => renameMe(player, { done: () => location.reload() }) }, 'Name ändern'),
     h('p.muted', 'Gib den Code ein, den du vom Quizmaster bekommen hast.')),
   h('section.card',
     h('form', {

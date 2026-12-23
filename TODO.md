@@ -56,6 +56,7 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 - [x] Zwei-Faktor-Anmeldung für Admins (D059)
 - [x] Quizmaster kann mitraten (D060)
 - [x] Probelauf ohne Code und Mitspieler (D061)
+- [x] Spieler umbenennen (D062)
 - [x] KI-Bild einmal mit echtem Gemini-Schlüssel testen
 - [ ] KI-Quizze mit echtem Gemini-Schlüssel ausprobieren
 - [ ] [Vorschlag] Mehr als 4 Spieler testen

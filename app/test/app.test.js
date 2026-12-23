@@ -191,7 +191,7 @@ test('Verwaltung: nur Admins, Accounts anlegen, Rechte ändern, löschen', async
   await enroll(nils, secret('nils'));
   assert.equal((await eva.req('GET', '/api/me')).body.admin, false);
   const all = [['GET', ''], ['POST', '/users', { name: 'x1' }], ['PUT', '/users/nils', {}], ['POST', '/users/nils/password', {}], ['DELETE', '/users/nils'],
-    ['PUT', '/players/abc', {}], ['POST', '/players/abc/merge', {}], ['POST', '/players/abc/split', {}], ['DELETE', '/players/abc']];
+    ['POST', '/players/abc/merge', {}], ['POST', '/players/abc/split', {}], ['DELETE', '/players/abc']];
   for (const [method, url, data] of all) {
     assert.equal((await eva.req(method, `/api/admin${url}`, data)).status, 403, `${method} ${url}`);
     assert.equal((await browser(ctx).req(method, `/api/admin${url}`, data)).status, 401, `${method} ${url}`);
@@ -348,6 +348,63 @@ test('Verwaltung: Spieler umbenennen, zusammenlegen, trennen und löschen', () =
   play(['neu', 'Anni', 5], ['ben', 'Ben', 0]);
   assert.equal(service.list().length, 2); // fängt wieder bei null an
   fs.rmSync(dir, { recursive: true });
+});
+
+test('Spieler umbenennen: eigener Name, durch Quizmaster, Punkte bleiben', async (t) => {
+  const ctx = await setup(t);
+  const { gm, quiz, code } = await hostRound(ctx, [question('all')]);
+  const again = async () => (await gm.req('POST', '/api/rounds', { quizId: quiz.id })).body.code;
+  const b = { anna: browser(ctx), ben: browser(ctx) };
+  const put = (who, url, data) => who.req('PUT', url, data);
+  const board = async () => (await gm.req('GET', '/api/players')).body.map((p) => [p.name, p.score, p.rounds]);
+  const play = async (round, names, midway = async () => {}) => {
+    const host = await gm.socket(round, true); const sockets = [];
+    for (const [who, name] of Object.entries(names)) { await b[who].req('POST', `/api/join/${round}`, { name }); sockets.push(await b[who].socket(round)); }
+    host.send('start'); host.send('open', { index: 0 }); await host.until((s) => s.state.game?.phase === 'question');
+    sockets.forEach((s, i) => s.send('answer', { value: i === 0 ? 1 : 0 })); await host.until((s) => s.state.game.allAnswered);
+    await midway(host);
+    host.send('close'); host.send('next', { index: 0 }); await host.until((s) => s.state.status === 'finished');
+    for (const s of [host, ...sockets]) s.close();
+  };
+
+  assert.equal((await put(browser(ctx), '/api/player', { name: 'Neu' })).status, 403); // nie mitgespielt
+  await play(code, { anna: 'Anna', ben: 'Ben' }, async (host) => {
+    assert.match((await put(b.anna, '/api/player', { name: 'BEN', code })).body.error, /schon jemand/);
+    assert.equal((await put(b.anna, '/api/player', { name: ' ', code })).status, 400);
+    assert.equal((await put(browser(ctx), '/api/player', { name: 'X', code })).status, 403);
+    assert.equal((await put(b.anna, '/api/player', { name: 'Anni', code })).status, 200); // mitten in der Runde
+    await host.until((s) => s.state.players[0].name === 'Anni');
+    assert.equal(host.state.game.answers.length, 2);
+  });
+  assert.deepEqual(await board(), [['Anni', 100, 1], ['Ben', 0, 1]]);
+
+  // Außerhalb einer Runde: Punkte bleiben, und die nächste Runde zählt zur selben Person
+  assert.equal((await put(b.anna, '/api/player', { name: 'Anna K.' })).status, 200);
+  assert.equal((await b.anna.req('GET', '/api/me')).body.player, 'Anna K.');
+  await play(await again(), { anna: 'Anna K.', ben: 'Ben' });
+  assert.deepEqual(await board(), [['Anna K.', 200, 2], ['Ben', 0, 2]]);
+  await put(b.anna, '/api/player', { name: 'Anni' }); // zurück zum alten Namen
+  await play(await again(), { anna: 'Anni', ben: 'Ben' });
+  assert.deepEqual(await board(), [['Anni', 300, 3], ['Ben', 0, 3]]);
+
+  // Quizmaster ändert den Namen, der Spieler bekommt ihn beim nächsten Mal vorgeschlagen
+  const [first, ben] = (await gm.req('GET', '/api/players')).body;
+  assert.equal((await put(gm, `/api/players/${ben.id}`, { name: 'Benjamin' })).status, 200);
+  assert.equal((await b.ben.req('GET', `/api/join/${await again()}`)).body.name, 'Benjamin');
+  await play(await again(), { anna: 'Anni', ben: 'Benjamin' });
+  assert.deepEqual(await board(), [['Anni', 400, 4], ['Benjamin', 0, 4]]);
+
+  // Spieler dürfen nur sich selbst umbenennen und bekommen fremde Kennungen nicht zu sehen
+  const rows = (await b.ben.req('GET', '/api/ranking')).body;
+  assert.deepEqual(rows.map((r) => Boolean(r.id)), [false, true]);
+  assert.equal((await put(b.ben, `/api/players/${first.id}`, { name: 'Haha' })).status, 403);
+  assert.equal((await put(b.ben, `/api/players/${rows[1].id}`, { name: 'Benno' })).status, 200);
+  assert.equal((await b.ben.req('GET', '/api/players')).status, 401);
+
+  // Ein Handy, zwei Leute: Namen dürfen nicht ineinander laufen
+  await play(await again(), { anna: 'Cem', ben: 'Benno' });
+  assert.match((await put(b.anna, '/api/player', { name: 'Anni' })).body.error, /selben Browser/);
+  assert.deepEqual((await board()).map((r) => r[0]).sort(), ['Anni', 'Benno', 'Cem']);
 });
 
 test('Runde überlebt einen Serverneustart, Spieler kehren zurück', async (t) => {
