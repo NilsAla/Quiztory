@@ -29,6 +29,7 @@ export const config = {
 
   ai: {
     perHour: 20, // Quizze je Account und Stunde, schützt vor Überraschungen bei Kontingent und Kosten
+    imagesPerHour: 40, // einzelne Bilder je Account und Stunde, jedes kostet ein paar Cent
     geminiUrl: 'https://generativelanguage.googleapis.com/v1beta',
     wikipediaUrl: 'https://de.wikipedia.org/w/api.php',
     commonsUrl: 'https://commons.wikimedia.org/w/api.php',

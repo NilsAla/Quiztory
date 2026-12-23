@@ -10,7 +10,7 @@ const code = h('input', { id: 'code', placeholder: 'tiger-pizza', autocomplete: 
 mount(app,
   header({ home: '/', actions: [user && h('a.btn.small', { href: '/quizze' }, 'Deine Quizze')] }),
   h('div.hero',
-    h('div.hero-buzzer', { 'aria-hidden': 'true' }),
+    h('img.hero-logo', { src: '/logo-hero.webp', alt: '', width: 383, height: 333 }),
     h('h1', player ? `Spiel mit, ${player}!` : 'Spiel mit!'),
     h('p.muted', 'Gib den Code ein, den du vom Quizmaster bekommen hast.')),
   h('section.card',

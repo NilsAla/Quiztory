@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 
 export const themeButton = () => h('button.icon', { type: 'button', 'aria-label': 'Zwischen hell und dunkel wechseln', title: 'Hell oder dunkel', onclick: () => window.toggleTheme() }, icon('sun'), icon('moon'));
 
-const logo = (href) => h(href ? 'a.logo' : 'span.logo', { ...(href && { href }), 'aria-label': 'Quiztory' }, h('span.logo-dot'), h('span.logo-word', 'Quiztory'));
+const logo = (href) => h(href ? 'a.logo' : 'span.logo', { ...(href && { href }), 'aria-label': 'Quiztory' }, h('img.logo-mark', { src: '/logo-mark.webp', alt: '', width: 38, height: 34 }), h('span.logo-word', 'Quiztory'));
 
 /** Kopfzeile. Mit Titel schrumpft das Logo auf dem Handy auf den Punkt. */
 export const header = ({ home = null, title, actions = [] } = {}) =>

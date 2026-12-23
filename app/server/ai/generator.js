@@ -1,4 +1,4 @@
-// Erstellt Quizze mit KI. Das dauert länger als eine normale Anfrage, deshalb
+// Erstellt Quizze und einzelne Bilder mit KI. Das dauert länger als eine normale Anfrage, deshalb
 // läuft es im Hintergrund und die Seite fragt nach dem Stand.
 import { randomUUID } from 'node:crypto';
 import { UserError } from '../errors.js';
@@ -10,6 +10,8 @@ import { pictures } from './pictures.js';
 const NO_KEY = 'Trag erst deinen Gemini-Schlüssel in den Einstellungen ein.';
 const NO_MODEL = 'Dieses Modell gibt es nicht mehr. Nimm ein anderes.';
 const KEEP_MS = 60 * 60_000;
+const MAX_PROMPT = 1000;
+const IMAGES_AT_ONCE = 3;
 
 /** Ohne eigene Wahl das aktuelle schnelle Modell. */
 const choose = (models, wanted) =>
@@ -19,8 +21,9 @@ export function generatorService({ config, users, quizzes, media }) {
   const ai = gemini(config);
   const images = pictures(config);
   const { generate, validate } = modes.quiz;
-  const jobs = new Map(); // id -> { owner, status, step, at, quizId?, error?, missing? }
+  const jobs = new Map(); // id -> { owner, kind, status, step, at, quizId?, image?, error?, missing? }
   const limit = limiter(config.perHour, 60 * 60_000);
+  const imageLimit = limiter(config.imagesPerHour, 60 * 60_000);
   const stop = new AbortController();
 
   async function run(job, key, model, wishes) {
@@ -60,6 +63,22 @@ export function generatorService({ config, users, quizzes, media }) {
     job.quizId = quizzes.create(job.owner, { title, content: { defaultInput: 'all', questions } }).id;
     job.missing = wishes.count - questions.length;
     job.status = 'done';
+  }
+
+  const active = (owner, kind) => [...jobs.values()].filter((j) => j.owner === owner && j.kind === kind && j.status === 'running').length;
+
+  /** Startet work(job) im Hintergrund. Den Stand fragt die Seite mit status() ab. */
+  function launch(owner, kind, step, work) {
+    for (const [id, j] of jobs) if (Date.now() - j.at > KEEP_MS) jobs.delete(id);
+    const id = randomUUID();
+    const job = { owner, kind, status: 'running', step, at: Date.now() };
+    jobs.set(id, job);
+    work(job).catch((err) => {
+      if (!(err instanceof UserError) && !stop.signal.aborted) console.error(err);
+      job.status = 'failed';
+      job.error = err instanceof UserError ? err.message : 'Da ist etwas schiefgelaufen.';
+    });
+    return { job: id };
   }
 
   return {
@@ -102,26 +121,35 @@ export function generatorService({ config, users, quizzes, media }) {
       const wishes = generate.parseWishes(raw);
       if (!(await ai.models(key)).some((m) => m.id === raw.model)) throw new UserError(NO_MODEL);
       users.setAi(owner, { key, model: raw.model }); // beim nächsten Mal wieder vorausgewählt
-      for (const [id, j] of jobs) if (Date.now() - j.at > KEEP_MS) jobs.delete(id);
-      if ([...jobs.values()].some((j) => j.owner === owner && j.status === 'running')) throw new UserError('Es wird gerade schon ein Quiz für dich geschrieben.');
+      if (active(owner, 'quiz')) throw new UserError('Es wird gerade schon ein Quiz für dich geschrieben.');
       limit.check(owner);
       limit.fail(owner);
-      const id = randomUUID();
-      const job = { owner, status: 'running', step: 'Gemini schreibt die Fragen …', at: Date.now() };
-      jobs.set(id, job);
-      run(job, key, raw.model, wishes).catch((err) => {
-        if (!(err instanceof UserError) && !stop.signal.aborted) console.error(err);
-        job.status = 'failed';
-        job.error = err instanceof UserError ? err.message : 'Da ist etwas schiefgelaufen.';
+      return launch(owner, 'quiz', 'Gemini schreibt die Fragen …', (job) => run(job, key, raw.model, wishes));
+    },
+
+    /** Ein einzelnes Bild nach Beschreibung. */
+    paint(owner, raw) {
+      const { key } = users.ai(owner);
+      if (!key) throw new UserError(NO_KEY);
+      const prompt = typeof raw.prompt === 'string' ? raw.prompt.trim() : '';
+      if (!prompt) throw new UserError('Beschreib erst, was auf dem Bild sein soll.');
+      if (prompt.length > MAX_PROMPT) throw new UserError(`Die Beschreibung ist zu lang (höchstens ${MAX_PROMPT} Zeichen).`);
+      if (active(owner, 'image') >= IMAGES_AT_ONCE) throw new UserError('Es entstehen gerade schon mehrere Bilder für dich. Warte kurz.');
+      imageLimit.check(owner);
+      imageLimit.fail(owner);
+      return launch(owner, 'image', 'Gemini malt dein Bild …', async (job) => {
+        const data = await ai.paint(key, prompt, stop.signal);
+        const { id, width, height } = await media.add(owner, data);
+        job.image = { id, width, height };
+        job.status = 'done';
       });
-      return { job: id };
     },
 
     status(id, owner) {
       const job = jobs.get(id);
       if (job?.owner !== owner) throw new UserError('Diesen Auftrag gibt es nicht mehr.', 404);
-      const { status, step, quizId, error, missing } = job;
-      return { status, step, quizId, error, missing };
+      const { status, step, quizId, image, error, missing } = job;
+      return { status, step, quizId, image, error, missing };
     },
 
     stop: () => stop.abort(),

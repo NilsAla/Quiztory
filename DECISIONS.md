@@ -321,3 +321,11 @@ Admins legen im Web neue Accounts an, auch weitere Admins, und löschen
 sie. Sie können auch Spieler der Gesamtrangliste verwalten.
 Setzt die Rolle Admin aus D015 um und ersetzt die Verwaltung nur per
 Befehl auf dem Server. Der Befehl bleibt als Notausgang.
+
+## D055 – Bilder mit Gemini generieren und einfügen (23.12.2026)
+Im Editor lässt sich zu jeder Frage ein Bild beschreiben und von Gemini
+malen. Bilder aus der Zwischenablage kommen mit Strg + V in die offene
+Frage.
+
+## D056 – Logo (23.12.2026)
+Quiztory bekommt das Buzzer-Logo aus `app/public/logo.jpg`.

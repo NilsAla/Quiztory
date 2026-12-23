@@ -16,7 +16,7 @@ import { songStore } from './songs.js';
 import { collection } from './storage.js';
 import { MIN_PASSWORD, randomPassword, USERNAME, userStore } from './users.js';
 
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.webp': 'image/webp', '.png': 'image/png' };
 const PAGES = [
   [/^\/$/, 'index.html'],
   [/^\/quizze$/, 'dashboard.html'],
@@ -267,6 +267,7 @@ export function createApp(config) {
     ['PUT', /^\/api\/ai$/, async (req) => generator.configure(requireUser(req), await body(req))],
     ['DELETE', /^\/api\/ai$/, (req) => (generator.forget(requireUser(req)), {})],
     ['POST', /^\/api\/ai\/jobs$/, async (req) => generator.start(requireUser(req), await body(req))],
+    ['POST', /^\/api\/ai\/images$/, async (req) => generator.paint(requireUser(req), await body(req))],
     ['GET', /^\/api\/ai\/jobs\/([\w-]+)$/, (req, res, id) => generator.status(id, requireUser(req))],
 
     ['POST', /^\/api\/images$/, async (req) => {
@@ -381,7 +382,7 @@ export function createApp(config) {
       res.end(fs.readFileSync(path.join(config.publicDir, '404.html')));
       return;
     }
-    res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': type.startsWith('text/') ? `${type}; charset=utf-8` : type, 'Cache-Control': 'no-cache' });
     res.end(fs.readFileSync(file));
   }
 

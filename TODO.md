@@ -50,6 +50,9 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 - [x] Andere Gamemaster dürfen ein Quiz bearbeiten (D051)
 - [x] Spieler wiedererkennen und Gesamtrangliste (D053)
 - [x] Verwaltung im Web für Accounts und Spieler (D054)
+- [x] Bilder im Editor mit Gemini generieren und mit Strg + V einfügen (D055)
+- [x] Logo in Kopfzeile, Startseite und Browser-Tab (D056)
+- [ ] KI-Bild einmal mit echtem Gemini-Schlüssel testen
 - [ ] KI-Quizze mit echtem Gemini-Schlüssel ausprobieren
 - [ ] [Vorschlag] Mehr als 4 Spieler testen
 

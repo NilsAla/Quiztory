@@ -50,6 +50,10 @@ Bilder und mündliche Antworten (v2):
       davon die vollen Punkte. Es antworten immer alle gleichzeitig.
 - [ ] [Annahme] Gemini-Schlüssel (D047) liegen verschlüsselt auf dem
       Server. Nach dem Speichern zeigt die Oberfläche sie nicht mehr an.
+- [ ] [Annahme] KI-Bilder (D055): Quiztory nimmt automatisch Nano Banana 3,
+      sonst ein anderes Modell der Familie. Querformat 4:3, höchstens 40
+      Bilder pro Account und Stunde, Abrechnung über den eigenen Schlüssel.
+      Braucht es eine Modellwahl?
 - [ ] [Annahme] KI-Quizze (D046): höchstens 20 Quizze pro Account und Stunde, 3 bis 30 Fragen.
       Fertige Quizze sind privat und werden vor dem Spielen geprüft.
 - [ ] [Annahme] KI-Bilder sind Hauptbilder aus Wikipedia mit freier Lizenz.

@@ -130,6 +130,12 @@ zusammengelegt hat. Für ein Backup reicht eine Kopie des ganzen Ordners. Ohne
 `secret` müssen Gemini-Schlüssel neu eingetragen werden. Der Ordner gehört
 nicht ins Git-Repo. Es darf nur ein Serverprozess gleichzeitig laufen.
 
+## Logo
+
+Das Original ist `public/logo.jpg`. Daraus freigestellt sind `logo-hero.webp`
+(Startseite), `logo-mark.webp` (Kopfzeile), `icon.png` (Browser-Tab) und
+`touch-icon.png` (Startbildschirm auf dem Handy).
+
 ## Aufbau
 
 - `server/app.js`: Routen, Login-Prüfung, WebSocket

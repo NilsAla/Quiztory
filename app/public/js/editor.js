@@ -18,7 +18,10 @@ let extrasId = null;        // Frage mit aufgeklappten Einstellungen
 let popping = '';           // was beim nächsten Zeichnen aufpoppen soll: 'all' oder 'last'
 const songs = new Set();    // Song-Fragen, auch solange die MP3 noch fehlt
 const parked = new Map();   // Song einer Frage, die gerade eine andere Art ist, falls man sich nur vertippt hat
-const uploads = new Map();  // laufende Uploads: id -> Text
+const uploads = new Map();  // laufende Uploads und KI-Bilder: id -> Text
+const prompts = new Map();  // Beschreibung fürs KI-Bild je Frage, zum Nachbessern
+let paintId = null;         // Frage, bei der das Feld für ein KI-Bild offen ist
+let aiReady = null;         // Schlüssel hinterlegt? null: noch nicht gefragt
 
 const TYPES = [
   ['options', 'Auswahl', '🔠'], ['open', 'Eintippen', '✍️'], ['spoken', 'Mündlich', '🎤'], ['estimate', 'Schätzen', '🎯'], ['song', 'Song', '🎸'],
@@ -112,9 +115,10 @@ function missing(q) {
   return !String(c.solution ?? '').trim() && 'Die Lösung fehlt noch';
 }
 
-// ---------- Dateien: hineinziehen oder antippen
+// ---------- Dateien: hineinziehen, antippen oder einfügen
+const BUSY = 'Warte kurz, hier ist noch ein Bild oder Song in Arbeit.';
 async function addFile(q, file) {
-  if (uploads.has(q.id)) throw new Error('Warte kurz, es wird schon etwas hochgeladen.');
+  if (uploads.has(q.id)) throw new Error(BUSY);
   const { content: c } = q;
   const song = file.type === 'audio/mpeg' || /\.mp3$/i.test(file.name);
   if (!song && !file.type.startsWith('image/')) throw new Error('Das geht hier nicht. Nimm ein Bild oder einen Song als MP3.');
@@ -142,6 +146,8 @@ async function addFile(q, file) {
   }
 }
 
+const PASTE_KEYS = /Mac|iP/.test(navigator.platform) ? '⌘ V' : 'Strg + V';
+
 function dropZone(q, k, { song = false, label, compact = false }) {
   const pick = h('input.visually-hidden', {
     id: `${k}-${song ? 'song' : 'image'}-file`, type: 'file',
@@ -152,7 +158,7 @@ function dropZone(q, k, { song = false, label, compact = false }) {
   const busyText = uploads.get(q.id);
   return h('label.drop.file', { class: busyText ? 'loading' : '' }, pick,
     h('span.emoji', { 'aria-hidden': 'true' }, song ? '🎸' : '🖼️'),
-    h('span', h('strong', { id: `${k}-drop-text` }, busyText ?? label), h('span.muted.drop-hint', 'Hierher ziehen oder antippen')));
+    h('span', h('strong', { id: `${k}-drop-text` }, busyText ?? label), h('span.muted.drop-hint', `Hierher ziehen, antippen oder ${PASTE_KEYS}`)));
 }
 
 /** Die ganze Karte nimmt Dateien an, nicht nur das gestrichelte Feld. */
@@ -172,6 +178,78 @@ function droppable(card, q) {
 }
 // Daneben fallen gelassen, würde der Browser die Datei öffnen und die Seite wäre weg.
 for (const type of ['dragover', 'drop']) addEventListener(type, (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+
+addEventListener('paste', (e) => {
+  const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+  if (!file || document.querySelector('dialog[open]')) return;
+  // Word und Excel legen zum Text noch ein Bild davon dazu. In einem Textfeld ist dann der Text gemeint.
+  if (e.target.closest?.('input, textarea') && e.clipboardData.getData('text/plain').trim()) return;
+  e.preventDefault();
+  const q = quiz.content.questions.find((x) => x.id === openId);
+  if (!q) { toast('Klapp erst die Frage auf, zu der das Bild gehört.'); return; }
+  busy(() => addFile(q, file))();
+});
+
+// ---------- Bild mit KI
+async function paint(q) {
+  if (uploads.has(q.id)) throw new Error(BUSY);
+  const { job } = await api('POST', '/api/ai/images', { prompt: prompts.get(q.id) ?? '' });
+  uploads.set(q.id, 'Gemini malt dein Bild …');
+  draw();
+  try {
+    for (let misses = 0; ;) {
+      await new Promise((r) => setTimeout(r, 1500));
+      let state;
+      try {
+        state = await api('GET', `/api/ai/jobs/${job}`);
+        misses = 0;
+      } catch (err) {
+        if (err.status === 0 && ++misses < 10) continue; // kurz kein Netz
+        throw err;
+      }
+      if (state.status === 'failed') throw new Error(state.error);
+      if (state.status !== 'done') continue;
+      q.content.image = state.image;
+      if (paintId === q.id) paintId = null;
+      if (openId === q.id) popping = 'media';
+      touch();
+      return;
+    }
+  } finally {
+    uploads.delete(q.id);
+    draw();
+  }
+}
+
+const openPaint = (q, k) => busy(async () => {
+  if (!aiReady) aiReady = (await api('GET', '/api/ai')).ready;
+  paintId = q.id;
+  draw();
+  document.getElementById(`${k}-prompt`)?.focus();
+});
+
+const paintButton = (q, k, label) => h('button.btn.small', { type: 'button', id: `${k}-paint`, onclick: openPaint(q, k) }, icon('spark'), label);
+
+function paintBox(q, k) {
+  const running = uploads.has(q.id);
+  const cancel = h('button.btn', { type: 'button', onclick: () => { paintId = null; draw(); } }, 'Schließen');
+  if (!aiReady) {
+    return h('div.box.paint',
+      h('p', 'Dafür brauchst du einen Gemini-Schlüssel. Trag ihn in den ', h('a', { href: '/einstellungen', target: '_blank' }, 'Einstellungen'), ' ein und komm dann hierher zurück.'),
+      h('div.actions', h('button.btn', { type: 'button', onclick: openPaint(q, k) }, 'Schlüssel ist drin'), cancel));
+  }
+  return h('div.box.paint',
+    h('div.field',
+      h('label', { for: `${k}-prompt` }, 'Was soll auf dem Bild sein?'),
+      h('textarea', {
+        id: `${k}-prompt`, rows: 3, maxLength: 1000, value: prompts.get(q.id) ?? '', disabled: running,
+        placeholder: 'Ein Gorilla, der genüsslich eine Banane vertilgt', oninput: (e) => prompts.set(q.id, e.target.value),
+      }),
+      h('p.hint', 'Google berechnet jedes Bild über deinen Schlüssel, meist ein paar Cent.')),
+    h('div.actions',
+      h('button.btn.primary', { type: 'button', id: `${k}-generate`, disabled: running, onclick: busy(() => paint(q)) }, icon('spark'), running ? 'Gemini malt …' : 'Generieren'),
+      cancel));
+}
 
 function songPart(q, k) {
   const { content: c, settings: s } = q;
@@ -197,13 +275,18 @@ function songPart(q, k) {
 
 function picturePart(q, k) {
   const { content: c, settings: s } = q;
-  if (!c.image) return dropZone(q, k, { label: isSong(q) ? 'Bild dazu (muss nicht sein)' : 'Bild oder Song dazu (muss nicht sein)' });
-  return h('div.box.picture-edit', { class: popping === 'media' ? 'pop' : '' },
+  const painting = paintId === q.id;
+  if (!c.image) {
+    return h('div.picture-empty',
+      dropZone(q, k, { label: isSong(q) ? 'Bild dazu (muss nicht sein)' : 'Bild oder Song dazu (muss nicht sein)' }),
+      painting ? paintBox(q, k) : !uploads.has(q.id) && paintButton(q, k, 'Bild mit KI generieren'));
+  }
+  return [painting && paintBox(q, k), h('div.box.picture-edit', { class: popping === 'media' ? 'pop' : '' },
     h('div.thumb-box',
       h('img.thumb', { src: `/api/images/${c.image.id}`, alt: 'Bild zur Frage' }),
       credit(c.image.credit),
       h('div.actions',
-        uploads.has(q.id) ? h('p.muted', { id: `${k}-drop-text` }, uploads.get(q.id)) : dropZone(q, k, { label: 'Ersetzen', compact: true }),
+        uploads.has(q.id) ? h('p.muted', { id: `${k}-drop-text` }, uploads.get(q.id)) : [dropZone(q, k, { label: 'Ersetzen', compact: true }), !painting && paintButton(q, k, 'Mit KI')],
         h('button.btn.small.danger', { type: 'button', onclick: change(() => { delete c.image; }, true) }, icon('trash'), 'Entfernen'))),
     h('div.picture-settings',
       chips({ id: `${k}-effect`, label: 'Wie erscheint es?', options: emoji(EFFECTS), value: s.effect.type, onchange: (v) => { s.effect.type = v; touch(); draw(); } }),
@@ -211,7 +294,7 @@ function picturePart(q, k) {
         id: `${k}-speed`, label: 'Bis es ganz da ist', min: FAST, max: SLOW, value: SLOW + FAST - s.effect.seconds,
         text: (n) => `${SLOW + FAST - n} Sekunden`, left: 'langsam', right: 'schnell',
         oninput: (n) => { s.effect.seconds = SLOW + FAST - n; touch(); },
-      })));
+      })))];
 }
 
 // ---------- Antworten
@@ -386,7 +469,7 @@ function showQuestion(q) {
 
 async function save() {
   const { questions } = quiz.content;
-  if (uploads.size) throw new Error('Warte kurz, es wird noch etwas hochgeladen.');
+  if (uploads.size) throw new Error('Warte kurz, es ist noch ein Bild oder Song in Arbeit.');
   const silent = questions.find((q) => isSong(q) && !q.content.audio);
   if (silent) { showQuestion(silent); throw new Error(`Frage ${questions.indexOf(silent) + 1}: Der Song fehlt noch.`); }
   const send = () => api(id ? 'PUT' : 'POST', id ? `/api/quizzes/${id}` : '/api/quizzes', quiz);

@@ -607,12 +607,21 @@ async function fakeWeb(t) {
     if (url.pathname === '/models') {
       if (req.headers['x-goog-api-key']?.startsWith('falsch')) return json({ error: { details: [{ reason: 'API_KEY_INVALID' }] } }, 400);
       const m = (id, methods = ['generateContent']) => ({ name: `models/${id}`, displayName: id.toUpperCase(), supportedGenerationMethods: methods });
-      return json({ models: [m('gemini-test-flash'), m('gemini-test-pro'), m('gemini-test-image'), m('gemini-embedding', ['embedContent']), m('andere-ki')] });
+      return json({ models: [m('gemini-test-flash'), m('gemini-test-pro'), m('gemini-test-image'), m('gemini-omni-9'), m('gemini-nano-banana-9'), m('gemini-nano-banana-2.1'), m('gemini-embedding', ['embedContent']), m('andere-ki')] });
     }
     if (url.pathname.endsWith(':generateContent')) {
       web.asked.push({ path: url.pathname, search: url.search, key: req.headers['x-goog-api-key'], body: JSON.parse(body) });
       if (web.fail) return json(web.fail.data ?? {}, web.fail.status);
       return json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'grübel', thought: true }, { text: JSON.stringify({ title: 'Tiere', questions: web.questions }) }] } }] });
+    }
+    if (url.pathname === '/interactions') {
+      web.asked.push({ path: url.pathname, key: req.headers['x-goog-api-key'], body: JSON.parse(body) });
+      if (web.fail) return json(web.fail.data ?? {}, web.fail.status);
+      const image = (data) => ({ type: 'image', mime_type: 'image/jpeg', data });
+      return json({ status: 'completed', steps: [
+        { type: 'thought', summary: [image('AAAA')] },
+        { type: 'model_output', content: web.noImage ? [{ type: 'text', text: 'Nö' }] : [{ type: 'text', text: 'Bitte' }, image(jpg.toString('base64'))] },
+      ] });
     }
     if (url.pathname === '/wikipedia') {
       web.titles = url.searchParams.get('titles');
@@ -637,10 +646,54 @@ async function fakeWeb(t) {
   globalThis.fetch = (url, options) => (String(url).startsWith('https://bilder.test/') ? Promise.resolve(new Response(jpg)) : real(url, options));
   t.after(() => { globalThis.fetch = real; });
   const base = `http://127.0.0.1:${server.address().port}`;
-  web.ai = { ...config.ai, geminiUrl: base, wikipediaUrl: `${base}/wikipedia`, commonsUrl: `${base}/commons`, imageHost: 'bilder.test', perHour: 4 };
+  web.ai = { ...config.ai, geminiUrl: base, wikipediaUrl: `${base}/wikipedia`, commonsUrl: `${base}/commons`, imageHost: 'bilder.test', perHour: 4, imagesPerHour: 5 };
   return web;
 }
 const aiQuestion = (type, extra) => ({ type, question: `Frage ${Math.random()}?`, answer: 'Richtig', wrong: ['F1', 'F2', 'F3'], number: 0, article: '', pictureIsQuestion: false, ...extra });
+
+test('KI-Bild: malt nach Beschreibung, gehört nur dem Besteller, erklärt Fehler', async (t) => {
+  const web = await fakeWeb(t);
+  const ctx = await setup(t, { ai: web.ai });
+  const nils = browser(ctx); const eva = browser(ctx);
+  await nils.req('POST', '/api/login', { name: 'nils', password: secret('nils') });
+  await eva.req('POST', '/api/login', { name: 'eva', password: secret('eva') });
+  const ask = (prompt, b = nils) => b.req('POST', '/api/ai/images', { prompt });
+  const paint = async (prompt) => {
+    const { job } = (await ask(prompt)).body;
+    for (;;) {
+      const { body } = await nils.req('GET', `/api/ai/jobs/${job}`);
+      if (body.status !== 'running') return { job, ...body };
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  };
+  assert.equal((await ask('Gorilla', browser(ctx))).status, 401);
+  assert.match((await ask('Gorilla')).body.error, /Schlüssel/);
+  const key = `nur-ein-test-${'x'.repeat(20)}`;
+  const info = await nils.req('PUT', '/api/ai', { key });
+  assert.deepEqual(info.body.models.map((m) => m.id), ['gemini-test-flash', 'gemini-test-pro']); // Bildmodelle schreiben kein Quiz
+  for (const prompt of ['  ', undefined, 7, 'x'.repeat(1001)]) assert.equal((await ask(prompt)).status, 400);
+
+  const made = await paint(' Ein Gorilla mit Banane ');
+  assert.equal(made.status, 'done'); assert.deepEqual([made.image.width, made.image.height], [300, 200]);
+  const asked = web.asked.at(-1);
+  assert.equal(asked.key, key);
+  assert.deepEqual([asked.body.model, asked.body.input, asked.body.store, asked.body.response_format.type], ['gemini-nano-banana-2.1', 'Ein Gorilla mit Banane', false, 'image']);
+  assert.equal((await nils.req('GET', `/api/images/${made.image.id}`)).status, 200);
+  assert.equal((await eva.req('GET', `/api/images/${made.image.id}`)).status, 404);
+  assert.equal((await eva.req('GET', `/api/ai/jobs/${made.job}`)).status, 404);
+  const q = question('all'); q.content.image = made.image;
+  assert.equal((await nils.req('POST', '/api/quizzes', { title: 'Mit Bild', content: { questions: [q] } })).status, 200);
+
+  web.fail = { status: 400, data: { error: { code: 'safety', message: 'blocked' } } };
+  assert.match((await paint('Verboten')).error, /malt Gemini nicht/);
+  web.fail = { status: 429 };
+  assert.match((await paint('Ohne Guthaben')).error, /Guthaben/);
+  web.fail = null; web.noImage = true;
+  assert.match((await paint('Nichts')).error, /kein Bild/);
+  web.noImage = false;
+  assert.equal((await paint('Noch eins')).status, 'done');
+  assert.equal((await ask('Zu viele')).status, 429);
+});
 
 test('KI-Quiz: Modelle, Fragearten, Bilder mit Quelle, Schlüssel bleibt geheim', async (t) => {
   const web = await fakeWeb(t);
