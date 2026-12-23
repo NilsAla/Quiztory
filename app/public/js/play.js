@@ -1,4 +1,4 @@
-import { api, busy, formatNumber, h, LETTERS, mount } from './common.js';
+import { api, busy, formatNumber, h, LETTERS, mount, plural } from './common.js';
 import { intro } from './intro.js';
 import { credit, picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
@@ -17,13 +17,15 @@ const drafts = {}; // Frage-Nummer -> angefangener Text
 const nameOf = (s, id) => (id === s.me ? 'Du' : s.players.find((p) => p.id === id)?.name ?? '?');
 const show = (q, value) => (q.kind === 'options' ? `${LETTERS[value]}: ${q.options[value]}` : `„${value}“`);
 
-function scoreOverlay(s) {
-  const me = s.players.find((p) => p.id === s.me);
+/** Eigener Knopf für die Rangliste. Bleibt offen, bis man daneben tippt, und zählt live mit. */
+function ranking(s) {
+  const rank = (p) => 1 + s.players.filter((o) => o.score > p.score).length; // Punktgleiche teilen sich den Platz
   return h('div.score-box',
-    h('button.score-chip', { id: 'score', 'aria-expanded': String(showAll), 'aria-label': `${me.score} Punkte, alle anzeigen`, onclick: () => { showAll = !showAll; room.redraw(); } },
-      h('strong', String(me.score)), h('span', 'Punkte')),
-    showAll && h('ul.score-list', [...s.players].sort((a, b) => b.score - a.score).map((p) =>
-      h('li', { class: p.id === s.me ? 'me' : '' }, pill(s, p.id), h('span', String(p.score))))));
+    h('button.btn.rank-button', { id: 'score', type: 'button', 'aria-expanded': String(showAll), onclick: () => { showAll = !showAll; room.redraw(); } }, icon('trophy'), 'Rangliste'),
+    showAll && h('div.score-list',
+      h('h2', 'Rangliste'),
+      h('ol', [...s.players].sort((x, y) => y.score - x.score).map((p) =>
+        h('li', { class: p.id === s.me ? 'me' : '' }, h('span.rank', `${rank(p)}.`), h('span.name', p.name), h('span', String(p.score)))))));
 }
 
 /** Darf ich gerade antworten? */
@@ -154,9 +156,10 @@ function draw(s) {
   const layout = `${compact ? 'compact' : ''} ${g.image ? 'with-picture' : ''} split`;
   mount(app,
     h('header.top.playing',
-      h('div.where', h('span', `Frage ${g.index + 1} von ${g.total}`), progress(g.index, g.total)),
+      h('div.where', h('span', `Frage ${g.index + 1} von ${g.total}`), h('span.my-score', plural(s.players.find((p) => p.id === s.me).score, 'Punkt', 'Punkte'))),
       themeButton(),
-      scoreOverlay(s)),
+      ranking(s),
+      progress(g.index, g.total)),
     s.paused && h('p.paused', { role: 'status' }, 'Pause: Der Quizmaster ist gerade weg'),
     g.phase === 'intro'
       ? h('section.play-area.split', h('div.prompt', intro(s)), h('div.reply', soundButton(s)), buzzerButton(s))

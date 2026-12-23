@@ -214,7 +214,7 @@ Bei Gleichstand gewinnen alle Punktgleichen.
 
 ## D034 – Punkteanzeige
 Der Quizmaster sieht immer alle Punkte. Spieler sehen die Punkte in
-einem Overlay oben rechts.
+einem Overlay oben rechts. Geöffnet wird es über D052.
 
 ## D035 – Einladung
 Kurzer, leicht durchsagbarer Zufallscode ohne Großbuchstaben, dazu ein
@@ -304,3 +304,7 @@ erst 5, dann 10, dann 15 Sekunden.
 
 ## D051 – Andere Gamemaster dürfen ein Quiz bearbeiten (23.12.2026)
 Pro Quiz einstellbar, normalerweise aus. Löschen kann nur der Besitzer.
+
+## D052 – Eigener Button für die Rangliste (23.12.2026)
+Spieler haben während der ganzen Runde einen beschrifteten Button
+"Rangliste" oben rechts. Die eigenen Punkte stehen immer oben links.
