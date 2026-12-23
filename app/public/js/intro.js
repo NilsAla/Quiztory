@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { WORDS } from './lists.js';
 
 const TITLES = { all: 'Alle antworten', buzzer: 'Buzzer-Frage', turns: 'Reihum' };
-const ANSWERS = { doodle: 'Buzzern und laut sagen', quickfire: 'Antwort laut sagen', order: 'Der Reihe nach antippen', chain: 'Zwei Knöpfe, eine Wahl', options: 'Antwort antippen', open: 'Antwort eintippen', spoken: 'Antwort laut sagen', estimate: 'Zahl eintippen' };
+const ANSWERS = { doodle: 'Buzzern und laut sagen', quickfire: 'Antwort laut sagen', order: 'Ziehen oder antippen', chain: 'Karte nach links oder rechts ziehen', options: 'Antwort antippen', open: 'Antwort eintippen', spoken: 'Antwort laut sagen', estimate: 'Zahl eintippen' };
 const EFFECTS = {
   none: 'Mit Bild', blur: 'Bild wird langsam scharf',
   top: 'Bild kommt von oben', bottom: 'Bild kommt von unten', left: 'Bild kommt von links', right: 'Bild kommt von rechts',

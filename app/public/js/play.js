@@ -10,6 +10,7 @@ import { quickBoard, quickStatus, quickVote } from './quick.js';
 import { follow, soundReady, unlock } from './sound.js';
 import { icon } from './icons.js';
 import { renameMe } from './names.js';
+import { judgePanel, leadBar, leadJudge } from './lead.js';
 import { trialBar, trialResult } from './trial.js';
 import { ask, header, notice, progress, themeButton } from './ui.js';
 
@@ -22,7 +23,8 @@ addEventListener('click', (e) => { if (showAll && !e.target.closest('.score-box'
 const drafts = {}; // Frage-Nummer -> angefangener Text
 
 const nameOf = (s, id) => (id === s.me ? 'Du' : s.players.find((p) => p.id === id)?.name ?? '?');
-const verdict = (s) => (s.trial ? '' : '. Der Quizmaster entscheidet.');
+/** Spielt der Quizmaster mit, bewertet jeder seine Antwort selbst, siehe lead.js. */
+const verdict = (s) => (s.trial || s.host ? '' : '. Der Quizmaster entscheidet.');
 const show = (q, value) => (q.kind === 'options' ? `${LETTERS[value]}: ${q.options[value]}` : `„${value}“`);
 
 const rename = (s) => renameMe(s.players.find((p) => p.id === s.me).name, { code });
@@ -57,6 +59,7 @@ function statusLine(s) {
 
   const worth = g.hints?.worth ?? q.points;
 
+  if (g.judge?.looked && q.kind === 'spoken') return h('p.status', g.judge.by === s.me ? 'Lagst du richtig?' : `${nameOf(s, g.judge.by)} vergleicht mit der Lösung`);
   if (g.quick) return quickStatus(s);
   if (g.doodle) return doodleStatus(s);
   if (g.phase === 'reveal' && g.chain) {
@@ -77,7 +80,7 @@ function statusLine(s) {
     if (tried) return h('p.status.bad', q.penalty && !g.hints ? `Leider falsch, −${q.points}` : 'Leider falsch');
     return h('p.status', 'Aufgelöst');
   }
-  if (g.phase === 'judging') return h('p.status', s.trial ? 'Vergleich deine Antwort mit der Lösung' : 'Der Quizmaster bewertet die Antworten');
+  if (g.phase === 'judging') return h('p.status', s.leads ? 'Welche Antworten stimmen?' : s.trial ? 'Vergleich deine Antwort mit der Lösung' : 'Der Quizmaster bewertet die Antworten');
   if (q.input === 'all') {
     if (!g.answers.length) return h('p.status', { estimate: 'Was schätzt du?', order: 'Wie ist die Reihenfolge?' }[q.kind] ?? 'Was meinst du?');
     return h('p.status.good', q.editable ? 'Abgegeben. Du kannst noch ändern.' : 'Abgegeben');
@@ -147,6 +150,7 @@ function answerArea(s) {
 
 function buzzerButton(s) {
   const g = s.game;
+  if (g.judge?.by === s.me) return null; // da steht jetzt die eigene Bewertung
   const guessing = g.doodle && g.phase === 'question' && g.doodle.stage !== 'done' && g.turn?.playerId !== s.me;
   if (!guessing && (g.question.input !== 'buzzer' || !['intro', 'question'].includes(g.phase) || canAnswer(s))) return null;
   const locked = g.phase === 'intro' || g.doodle?.stage === 'ready' || g.song?.count === 0 || Boolean(g.buzz) || s.paused || g.attempts.some((a) => a.playerId === s.me);
@@ -177,6 +181,7 @@ function timer(s) {
 
 function draw(s) {
   document.title = `${s.title} · Quiztory`;
+  if (s.status === 'lobby' && s.leads) return location.replace(`/leiten/${s.code}`); // dort stehen Code und Start
   if (s.status === 'lobby') {
     mount(app, header({ actions: [helpButton(code)] }),
       h('section.card.lobby',
@@ -194,7 +199,9 @@ function draw(s) {
   }
   if (s.status === 'finished') {
     mount(app, header({ actions: [helpButton(code)] }), h('section.card.result', leaderboard(s.leaderboard, s.me),
-      s.players.length > 1 && h('div.actions', h('a.btn', { href: '/rangliste' }, icon('trophy'), 'Gesamtrangliste'))));
+      (s.leads || s.players.length > 1) && h('div.actions',
+        s.leads && h('a.btn.primary', { href: `/leiten/${s.code}` }, 'Zurück zur Runde'),
+        s.players.length > 1 && h('a.btn', { href: '/rangliste' }, icon('trophy'), 'Gesamtrangliste'))));
     return;
   }
   const g = s.game;
@@ -218,18 +225,19 @@ function draw(s) {
           picture(s.code, g),
           credit(g.credit),
           hintBoard(g),
-          chainBoard(s),
+          chainBoard(s, canAnswer(s) && ((value) => room.send('answer', { value }))),
           quickBoard(s),
           doodleBoard(s)),
         h('div.reply',
           h('div.live-line', { 'aria-live': 'polite' }, statusLine(s)),
           timer(s),
           soundButton(s),
-          answerArea(s),
+          judgePanel(s, room),
+          g.phase === 'judging' && s.leads ? [h('p.solution', 'Lösung: ', h('strong', g.solution)), notes(s, leadJudge(s, room))] : answerArea(s),
           // Eigene getippte Antwort steht vor dem Auflösen schon im Feld bzw. darüber.
           (g.phase === 'reveal' || g.question.input !== 'all') && g.doodle?.stage !== 'done' && notes(s)),
         buzzerButton(s)),
-    s.trial && trialBar(s, room));
+    s.trial ? trialBar(s, room) : s.leads && leadBar(s, room));
 }
 
 function joinForm(info) {
@@ -248,7 +256,7 @@ const message = (title) => mount(app, header({ home: '/' }), notice(title, null,
 
 function start() {
   const trial = location.pathname.startsWith('/probelauf/');
-  room = live({ code, draw, onLive: doodleLive, onState: (s) => { doodleState(s, room); follow(code, s, { onChange: () => room.redraw() }); }, gone: (reason) => message(trial ? 'Dieser Probelauf ist vorbei' : reason === 'deleted' ? 'Diese Runde wurde beendet' : 'Du bist nicht mehr in dieser Runde') });
+  room = live({ code, draw, onLive: doodleLive, onState: (s) => { doodleState(s, room); follow(code, s, { gm: s.leads, onChange: () => room.redraw() }); }, gone: (reason) => message(trial ? 'Dieser Probelauf ist vorbei' : reason === 'deleted' ? 'Diese Runde wurde beendet' : 'Du bist nicht mehr in dieser Runde') });
 }
 
 try {

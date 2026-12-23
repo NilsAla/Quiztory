@@ -475,3 +475,30 @@ Spielerzahl, auch bei privaten Quizzen, aber keine Fragen. Den Code
 gibt es nur, wenn noch Platz in der Lobby ist oder man schon mitspielt.
 Probeläufe tauchen nicht auf. Die Liste aktualisiert sich alle vier
 Sekunden.
+
+## D069 – Quizmaster spielt in der eigenen Runde mit (23.12.2026)
+In der Lobby gibt es den Schalter "Ich spiele mit". Der Quizmaster hat
+dann einen eigenen Platz, buzzert, zeichnet und sammelt Punkte wie alle.
+"Ich rate mit" (D060) bleibt für Runden, die er nur leitet.
+
+Umsetzung, noch nicht einzeln bestätigt:
+- Er sieht dieselbe Ansicht wie die Spieler, darunter eine Leiste zum
+  Leiten. Der Server schickt ihm die Lösung nicht vorab.
+- Mündliche und getippte Einzelantworten bewertet, wer geantwortet hat:
+  erst antworten, dann Lösung ansehen, dann Richtig oder Falsch. Bei
+  Doodle entscheidet der Zeichner, er kennt das Wort ohnehin.
+- Tippen alle gleichzeitig, bewertet der Quizmaster, sobald die
+  Antworten geschlossen sind.
+- Hängt jemand, kann der Quizmaster "Als falsch werten".
+- Er belegt einen der 4 oder 8 Plätze und zählt in der Gesamtrangliste.
+- Umschalten geht nur in der Lobby.
+
+## D070 – Ziehen statt nur Tippen (23.12.2026)
+- **Sortieren:** Einträge lassen sich an die richtige Stelle ziehen, mit
+  dem Finger am Griff rechts, mit der Maus überall. Der Reihe nach
+  antippen geht weiterhin.
+- **Früher oder später:** Der bekannte Eintrag steht mittig, der neue als
+  Karte darunter. Nach links ziehen heißt früher, nach rechts später.
+
+Umsetzung, noch nicht einzeln bestätigt: Die beiden Knöpfe für Früher
+und Später bleiben als Alternative und leuchten beim Ziehen auf.

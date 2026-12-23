@@ -185,7 +185,7 @@ export function doodleBoard(s) {
     s.role !== 'gm' && (drawer || d.stage === 'done') && h('p.doodle-word', h('span.muted', drawer && d.stage === 'draw' ? 'Dein Wort: ' : 'Das war: '), h('strong', solution)),
     d.stage === 'draw' && h('div.timer-slot', countdown(d)),
     canvas,
-    drawer && d.stage === 'draw' && tools());
+    drawer && d.stage === 'draw' && !s.game.judge && tools()); // beim Bewerten zählt der Platz für die Knöpfe
 }
 
 /** Wie ging das letzte Bild aus? */

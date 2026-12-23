@@ -54,7 +54,7 @@ Details: QUIZ_MODE.md
 - Kachelwand und weitere Modi (Kachelwand folgt direkt danach)
 - Bilder, Audio, Video und Effekte (Bilder sind seit v2 dabei, D037)
 - Skripte oder Generatoren für Fragen
-- Spielform mit mitspielendem GM
+- Spielform mit mitspielendem GM (seit D069 möglich)
 - Mehr als 4 Spieler (seit D067 bis 8 möglich)
 - Komplexe Kombinationen mehrerer Mechanismen
 - Experimentiermodus

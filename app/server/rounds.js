@@ -50,13 +50,16 @@ export function roundService({ store, quizzes, results, config }) {
 
   const peers = (round) => connections.get(round.id) ?? new Set();
   // Im Probelauf leitet und spielt dieselbe Person über eine Verbindung.
-  const leads = (round, conn) => conn.role === 'gm' || Boolean(round.trial);
+  // Spielt der Quizmaster mit, gehört ihm der Platz hostId, und er leitet als Spieler.
+  const hosts = (round, conn) => conn.owner === true && Boolean(round.hostId) && conn.playerId === round.hostId;
+  const leads = (round, conn) => conn.role === 'gm' || Boolean(round.trial) || hosts(round, conn);
   const gmOnline = (round) => [...peers(round)].some((c) => leads(round, c));
   const context = (round) => ({
     now: Date.now(),
     gmOnline: gmOnline(round),
+    selfJudge: Boolean(round.hostId),
     players: round.players.map((p) => ({
-      id: p.id, name: p.name, online: Boolean(round.trial) || [...peers(round)].some((c) => c.playerId === p.id),
+      id: p.id, name: p.name, online: Boolean(round.trial) || [...peers(round)].some((c) => c.playerId === p.id) || (p.id === round.hostId && gmOnline(round)),
     })),
   });
 
@@ -86,13 +89,16 @@ export function roundService({ store, quizzes, results, config }) {
     return quiz ? modes[quiz.mode].shortages(quiz.content, players) : missing;
   }
 
-  function view(round, viewer) {
+  function view(round, conn) {
+    const viewer = hosts(round, conn) ? { ...conn, leads: true } : conn;
     const mode = modes[round.mode];
     const ctx = context(round);
     const scores = round.game?.scores ?? {};
     return {
       role: viewer.role,
       me: viewer.playerId ?? null,
+      host: round.hostId ?? null,
+      leads: viewer.leads === true,
       id: viewer.role === 'gm' ? round.id : undefined,
       title: round.title,
       code: round.code,
@@ -169,6 +175,7 @@ export function roundService({ store, quizzes, results, config }) {
   function removePlayer(round, playerId) {
     if (round.status !== 'lobby') throw new UserError('Das geht nur in der Lobby.');
     round.players = round.players.filter((p) => p.id !== playerId);
+    if (round.hostId === playerId) round.hostId = null;
     disconnectPlayer(round, playerId);
     changed(round);
   }
@@ -274,9 +281,10 @@ export function roundService({ store, quizzes, results, config }) {
       for (const round of rounds.values()) {
         if (round.owner !== from) continue;
         if (round.trial) { drop(round, 'removed'); continue; }
+        for (const c of [...peers(round)]) if (leads(round, c)) c.close('removed');
+        round.hostId = null; // der Platz bleibt, leiten darf er nicht mehr
         round.owner = to;
         store.save(round);
-        for (const c of [...peers(round)]) if (c.role === 'gm') c.close('removed');
       }
     },
 
@@ -313,6 +321,23 @@ export function roundService({ store, quizzes, results, config }) {
       }
       changed(round);
       return { token, name: existing?.name ?? name };
+    },
+
+    /** Der Quizmaster nimmt selbst einen Platz ein. Seinen Namen bekommt er notfalls mit Nummer. */
+    freeName(round, wanted) {
+      const taken = (name) => round.players.some((p) => sameName(p.name, name));
+      for (let n = 1; ; n++) {
+        const name = n === 1 ? wanted : `${wanted.slice(0, 17)} ${n}`;
+        if (!taken(name)) return name;
+      }
+    },
+    seat(round, playerId) {
+      if (round.status !== 'lobby') throw new UserError('Das geht nur in der Lobby.');
+      round.hostId = playerId;
+      changed(round);
+    },
+    unseat(round) {
+      if (round.hostId) removePlayer(round, round.hostId);
     },
 
     /** Neuer Name mitten in der Runde. Punkte hängen an der id und bleiben. */
@@ -399,7 +424,7 @@ export function roundService({ store, quizzes, results, config }) {
       const midAnswer = action.type === 'answer' && mode.finishing(round.game, round.content, conn.playerId);
       if (!midAnswer) throw new UserError('Pause: Der Quizmaster ist gerade weg.');
     }
-    const actor = round.trial && action.as === 'gm' ? { role: 'gm', playerId: null } : conn;
+    const actor = (round.trial || hosts(round, conn)) && action.as === 'gm' ? { role: 'gm', playerId: null } : conn;
     mode.act(round.game, round.content, context(round), actor, action);
     if (round.game.over) {
       round.status = 'finished';

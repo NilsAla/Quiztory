@@ -11,6 +11,7 @@ import * as generate from './generate.js';
 import { hints } from './hints.js';
 import { order } from './order.js';
 import { reveal } from './reveal.js';
+import { selfJudge } from './selfjudge.js';
 import { song } from './song.js';
 
 const inputs = { all, buzzer, turns, chain, quickfire, doodle };
@@ -40,6 +41,12 @@ function handle(game, content, ctx, actor, action) {
   if (actor.role === 'player') {
     if (game.phase === 'intro') throw new UserError('Die Frage kommt gleich.');
     if (game.phase !== 'question') throw new UserError('Die Frage ist schon vorbei.');
+    if (ctx.selfJudge && action.type === 'look') return selfJudge.look(game, q, actor.playerId);
+    if (ctx.selfJudge && action.type === 'judge') {
+      selfJudge.check(game, q, actor.playerId);
+      input.judge(game, q, ctx, action);
+      return;
+    }
     if (action.type === 'buzz' && game.song?.count === 0) throw new UserError('Warte, bis der Song läuft.');
     input.player(game, q, ctx, actor.playerId, action);
     return;
@@ -169,6 +176,8 @@ export const quizMode = {
   view(game, content, ctx, viewer) {
     if (game.over) return { over: true, total: content.questions.length };
     const q = content.questions[game.index];
+    // Hat jeder abgegeben, darf auch ein mitspielender Quizmaster alles sehen und bewerten.
+    if (viewer.leads && game.phase === 'judging') viewer = { ...viewer, role: 'gm' };
     const { kind, text, options } = q.content;
     const secret = hidden(game, viewer);
     const showSolution = viewer.role === 'gm' || game.phase === 'reveal';
@@ -185,6 +194,7 @@ export const quizMode = {
       attempts: game.attempts,
       hints: hints.view(game, q, viewer, secret),
       order: order.view(game, q, secret),
+      ...(ctx.selfJudge && { judge: selfJudge.view(game, q, viewer) }),
       ...inputOf(q).view(game, q, ctx, viewer),
     };
   },

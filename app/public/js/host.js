@@ -7,10 +7,11 @@ import { credit, picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
 import { doodleBoard, doodleLive, doodleOutcome, doodleState } from './doodle.js';
+import { judgeButtons } from './lead.js';
 import { quickBoard } from './quick.js';
 import { follow, soundReady, unlock } from './sound.js';
 import { icon } from './icons.js';
-import { ask, header, menu, notice, progress } from './ui.js';
+import { ask, header, menu, notice, progress, toggle } from './ui.js';
 
 const app = document.getElementById('app');
 const code = decodeURIComponent(location.pathname.split('/')[2]);
@@ -28,9 +29,7 @@ function loadInvite(s) {
   api('GET', `/api/rounds/${s.id}/invite`).then((data) => { invite = data; room.redraw(); }).catch((e) => toast(e.message));
 }
 
-const judge = (playerId, decided = null) => h('div.judge',
-  h('button.btn.right', { class: decided === false ? 'unpicked' : '', 'aria-pressed': String(decided === true), onclick: () => room.send('judge', { playerId, correct: true }) }, 'Richtig'),
-  h('button.btn.wrong', { class: decided === true ? 'unpicked' : '', 'aria-pressed': String(decided === false), onclick: () => room.send('judge', { playerId, correct: false }) }, 'Falsch'));
+const judge = (playerId, decided = null) => judgeButtons((correct) => room.send('judge', { playerId, correct }), decided);
 
 function players(s) {
   const game = s.game;
@@ -72,7 +71,10 @@ function lobby(s) {
       h('a.btn.small', { href: `/quiz/${s.quizId}` }, icon('edit'), 'Quiz ergänzen')),
     h('button.btn.primary.big', { id: 'start', disabled: !s.players.length, onclick: () => room.send('start') },
       s.players.length ? `Mit ${plural(s.players.length, 'Spieler', 'Spielern')} starten` : 'Warte auf Spieler'),
-    h('div.guess-box', guessToggle(redraw), h('p.muted', 'Die Lösung bleibt für dich verdeckt, bis der Erste buzzert oder alle geantwortet haben.')));
+    h('div.guess-box',
+      toggle('seat', 'Ich spiele mit', Boolean(s.host), busy(async () => { try { await api(s.host ? 'DELETE' : 'POST', `/api/rounds/${s.id}/seat`); } finally { redraw(); } })),
+      h('p.muted', s.host ? 'Du buzzerst, zeichnest und sammelst Punkte wie alle. Die Lösung siehst du nicht vorher, und mündliche Antworten bewertet jeder selbst.' : 'Mit eigenem Buzzer und Punkten.')),
+    !s.host && h('div.guess-box', guessToggle(redraw), h('p.muted', 'Du leitest nur, aber die Lösung bleibt verdeckt, bis der Erste buzzert oder alle geantwortet haben.')));
 }
 
 const clock = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
@@ -221,6 +223,7 @@ const restart = (s) => busy(async () => {
 function draw(s) {
   document.title = `${s.title} · Quiztory`;
   const running = s.status === 'running';
+  if (running && s.host) return location.replace(`/r/${s.code}`); // hier stünde die Lösung
   mount(app,
     header({ home: '/quizze', title: running ? `Frage ${s.game.index + 1} von ${s.game.total}` : s.title, actions: [
       helpButton(code, { gm: true }),

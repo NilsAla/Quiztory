@@ -65,13 +65,14 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 - [ ] KI-Quizze mit echtem Gemini-Schlüssel ausprobieren
 - [x] Bis zu 8 Spieler, in der Lobby wählbar (D067)
 - [x] Aktive Runden sehen und als Gamemaster mitspielen (D068)
+- [x] Quizmaster spielt in der eigenen Runde mit (D069)
+- [x] Ziehen bei Sortieren und Früher oder später (D070)
 
 ## Danach
 
 - [ ] Kachelwand (zweiter Modus, erste Probe der Modularität)
 - [ ] Automatisierung inkl. Timer und automatisches Beenden
 - [ ] Gemischte manuelle und automatische Steuerung
-- [ ] Spielform mit mitspielendem GM
 - [ ] Mehr als 4 bis mindestens 9 Spieler
 - [ ] Weitere Modi und Effekte
 - [ ] Teams

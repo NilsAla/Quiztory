@@ -141,8 +141,12 @@ export function createApp(config) {
       throw err;
     }
   }
-  /** Im Probelauf ist der Quizmaster selbst der einzige Spieler. */
-  const playerOf = (req, round) => (round.trial ? round.players[0] : rounds.playerByToken(round, cookies(req).get(`p_${round.id}`)));
+  /** Im Probelauf ist der Quizmaster selbst der einzige Spieler. Spielt er mit, erkennt ihn auch sein Login. */
+  const playerOf = (req, round) => {
+    if (round.trial) return round.players[0];
+    return rounds.playerByToken(round, cookies(req).get(`p_${round.id}`))
+      ?? (round.hostId && currentUser(req) === round.owner ? round.players.find((p) => p.id === round.hostId) : null) ?? null;
+  };
 
   // Wiedererkennen von Spielern: eine zufällige Kennung und der letzte Name, sonst nichts.
   // Auf dem Server liegt nur der Hash der Kennung. Rechte gibt sie keine.
@@ -403,6 +407,23 @@ export function createApp(config) {
     }],
     ['POST', /^\/api\/rounds\/([\w-]+)\/restart$/, (req, res, id) => (rounds.restart(id, requireUser(req)), {})],
     ['DELETE', /^\/api\/rounds\/([\w-]+)$/, (req, res, id) => (rounds.remove(id, requireUser(req)), {})],
+    // Der Quizmaster spielt in seiner eigenen Runde mit, oder doch nicht.
+    ['POST', /^\/api\/rounds\/([\w-]+)\/seat$/, (req, res, id) => {
+      const user = requireUser(req);
+      const round = rounds.get(id, user);
+      if (round.hostId) return {};
+      let player = playerOf(req, round);
+      if (!player) {
+        const known = deviceOf(req) ?? newDevice();
+        const joined = rounds.join(round, rounds.freeName(round, lastName(req) || user.slice(0, 20)), known.id);
+        setCookie(req, res, `p_${round.id}`, joined.token, config.loginDays);
+        rememberPlayer(req, res, joined.name, known);
+        player = rounds.playerByToken(round, joined.token);
+      }
+      rounds.seat(round, player.id);
+      return {};
+    }],
+    ['DELETE', /^\/api\/rounds\/([\w-]+)\/seat$/, (req, res, id) => (rounds.unseat(rounds.get(id, requireUser(req))), {})],
     ['GET', /^\/api\/rounds\/([\w-]+)\/invite$/, async (req, res, id) => {
       const url = `${baseUrl(req)}/r/${rounds.get(id, requireUser(req)).code}`;
       return { url, qr: await QRCode.toDataURL(url, { margin: 1, width: 480, color: { dark: '#10292e', light: '#ffffff' } }) };
@@ -536,7 +557,7 @@ export function createApp(config) {
       } else {
         const player = playerOf(req, round);
         if (!player) return deny('403 Forbidden');
-        viewer = { role: 'player', playerId: player.id };
+        viewer = { role: 'player', playerId: player.id, owner: currentUser(req) === round.owner };
       }
       wss.handleUpgrade(req, socket, head, (ws) => attach(ws, round, viewer));
     } catch {

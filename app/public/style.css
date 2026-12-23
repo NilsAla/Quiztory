@@ -590,6 +590,15 @@ p.answers-title { margin: 0; }
 
 /* Mitraten: Lösung für den Quizmaster verdeckt */
 .stage-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
+/* Der Quizmaster spielt mit */
+.self-judge { display: grid; gap: 12px; padding: 16px; border-radius: 18px; background: var(--surface); }
+.self-judge .judge .btn { flex: 1; min-height: 56px; }
+/* Überspringen und Auflösen nebeneinander, Hauptaktionen und Status über die ganze Breite */
+.trial-bar.lead-bar > .btn { flex: 1 1 130px; padding-inline: 10px; }
+.lead-bar .status.waiting { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; font-size: 1rem; color: var(--muted); }
+.trial-bar .segmented { background: var(--surface); }
+.trial-bar .segmented button { min-width: 0; padding-inline: 12px; }
+
 .guess-box { display: grid; justify-items: center; gap: 2px; max-width: 420px; }
 .solution.covered { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; width: 100%; min-height: 52px; border: 0; background: var(--inset); color: var(--ink); font: inherit; font-size: 1.1rem; text-align: left; cursor: pointer; }
 .preview .solution.covered { background: var(--surface); }
@@ -642,20 +651,32 @@ p.answers-title { margin: 0; }
 .order-list .wrong .badge { background: var(--wrong); color: #fff; }
 .order-mark { color: var(--muted); font-size: .92rem; font-weight: 600; overflow-wrap: anywhere; }
 .order-picker { display: grid; gap: 12px; }
+.order-picker .tile { flex-wrap: nowrap; padding-right: 4px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .order-picker .letter { min-width: 1.6em; }
+.order-picker .option-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.order-picker .placed .letter { color: var(--ink); }
+.grip { display: grid; place-items: center; align-self: stretch; width: 54px; min-height: 44px; flex: none; color: var(--muted); cursor: grab; touch-action: none; }
+.grip .i { width: 26px; height: 26px; stroke-width: 3.2; }
+.order-picker .tile { transition: transform .15s; }
+.order-picker .tile.dragged { position: relative; z-index: 2; transition: none; --fill: var(--accent); --under: var(--accent-edge); color: var(--on-accent); cursor: grabbing; }
+.order-picker .dragged :is(.letter, .grip) { color: inherit; }
 
 /* Früher oder später */
-.chain-board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.chain-step { grid-column: 1 / -1; margin: 0; }
-.chain-card { display: grid; align-content: space-between; gap: 10px; min-height: 118px; padding: 14px; border-radius: 18px; background: var(--inset); }
+.chain-board { display: grid; justify-items: center; gap: 10px; }
+.chain-step, .chain-hint { margin: 0; }
+.chain-card { position: relative; display: grid; justify-items: center; gap: 6px; width: min(100%, 440px); padding: 16px 18px; border-radius: 20px; background: var(--inset); text-align: center; }
 .play .chain-card { background: var(--surface); }
-.chain-card .chain-label { font-size: 1.05rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
-.chain-card strong { font-size: clamp(1.6rem, 8vw, 2.4rem); line-height: 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.chain-card.next { box-shadow: inset 0 0 0 3px var(--accent); }
+.chain-card .chain-label { font-size: 1.1rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.chain-card strong { font-size: clamp(1.8rem, 9vw, 2.6rem); line-height: 1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.chain-card.next { box-shadow: inset 0 0 0 3px var(--accent); transition: transform .2s; }
+.chain-card.mine { z-index: 2; padding-block: 24px; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.chain-card.dragged { transition: none; cursor: grabbing; }
 .chain-card.right { box-shadow: none; background: var(--right) !important; color: #fff; }
 .chain-card.wrong { box-shadow: none; background: var(--wrong) !important; color: #fff; }
+.play-area:has(.chain-board) { overflow-x: clip; }
+.play-area:has(.chain-board) .live-line { text-align: center; }
 .chain-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.chain-buttons .tile { justify-content: center; min-height: 84px; font-size: 1.25rem; }
+.chain-buttons .tile { justify-content: center; min-height: 72px; font-size: 1.25rem; }
 .chain-line li { padding-left: 16px; }
 .chain-number { min-width: 3.4em; font-weight: 800; font-variant-numeric: tabular-nums; }
 

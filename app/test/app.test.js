@@ -1161,3 +1161,100 @@ test('Aktive Runden: andere Gamemaster sehen sie und können aus der Lobby mitsp
   assert.deepEqual([(await active(kim))[0].status, 'code' in (await active(kim))[0]], ['running', false]);
   assert.equal((await active())[0].code, code); // Eva darf zurück
 });
+
+test('Quizmaster spielt mit: eigener Platz, keine Lösung vorab, jeder bewertet sich selbst', async (t) => {
+  const ctx = await setup(t);
+  const spoken = (input) => ({ content: { kind: 'spoken', text: 'Hauptstadt?', solution: 'Paris' }, settings: { input, points: 50 } });
+  const open = (input) => ({ content: { kind: 'open', text: 'Farbe?', solution: 'Blau' }, settings: { input, points: 30 } });
+  const doodle = { content: { kind: 'doodle', text: 'Zeichnen', doodles: ['Haus', 'Vulkan', 'Elefant', 'Regenschirm'] }, settings: { input: 'doodle', points: 20, drawSeconds: 30 } };
+  const { gm, code } = await hostRound(ctx, [spoken('buzzer'), open('buzzer'), spoken('turns'), open('all'), doodle, question('all')]);
+  const [{ id }] = (await gm.req('GET', '/api/rounds')).body;
+  const eva = browser(ctx);
+  await eva.req('POST', '/api/login', { name: 'eva', password: secret('eva') });
+  assert.equal((await eva.req('POST', `/api/rounds/${id}/seat`)).status, 404); // nur in der eigenen Runde
+
+  const lobby = await gm.socket(code, true); await lobby.until((s) => s.state);
+  assert.equal((await gm.req('POST', `/api/rounds/${id}/seat`)).status, 200);
+  await lobby.until((s) => s.state.host);
+  assert.deepEqual([lobby.state.players.length, lobby.state.players[0].name, lobby.state.players[0].online], [1, 'nils', true]);
+  await gm.req('DELETE', `/api/rounds/${id}/seat`);
+  await lobby.until((s) => !s.state.host && !s.state.players.length);
+  await gm.req('POST', `/api/rounds/${id}/seat`);
+  await eva.req('POST', `/api/join/${code}`, { name: 'Eva' });
+  const e = await eva.socket(code);
+  lobby.send('start'); await lobby.until((s) => s.state.status === 'running');
+  assert.equal((await gm.req('DELETE', `/api/rounds/${id}/seat`)).status, 400); // nur in der Lobby
+  const n = await gm.socket(code); lobby.close();
+  await e.until((s) => s.state?.status === 'running' && !s.state.paused);
+  assert.deepEqual([n.state.role, n.state.leads, e.state.leads], ['player', true, false]);
+
+  const lead = (type, data = {}) => n.send(type, { ...data, as: 'gm' });
+  const phase = (index, name) => Promise.all([n, e].map((s) => s.until(() => s.state.game?.index === index && s.state.game.phase === name)));
+  const next = async (index) => { if (index) lead('next', { index: index - 1 }); await phase(index, 'intro'); lead('open', { index }); await phase(index, 'question'); };
+  const secretIn = (s, word) => s.raw.includes(word);
+
+  // Mündlich mit Buzzer: Eva sagt ihre Antwort, sieht nach und bewertet sich. Nils kennt die Lösung weiter nicht.
+  await phase(0, 'intro');
+  assert.equal(n.state.game.question.text, undefined);
+  await next(0);
+  e.send('open', { index: 0, as: 'gm' }); await e.until((s) => s.errors.length === 1); // Eva leitet nicht
+  e.send('buzz'); await e.until((s) => s.state.game.judge);
+  e.send('judge', { correct: true }); await e.until((s) => s.errors.length === 2); // erst nachsehen
+  assert.ok(!secretIn(e, 'Paris'));
+  n.send('look'); await n.until((s) => s.errors.length === 1); // nicht seine Antwort
+  e.send('look'); await e.until((s) => s.state.game.judge.solution === 'Paris'); await n.until((s) => s.state.game.judge.looked);
+  assert.ok(!secretIn(n, 'Paris'));
+  e.send('judge', { correct: false }); await n.until((s) => !s.state.game.buzz);
+  assert.ok(!secretIn(n, 'Paris'));
+  n.send('buzz'); await n.until((s) => s.state.game.judge); n.send('look'); n.send('judge', { correct: true });
+  await phase(0, 'reveal');
+  assert.equal(n.state.players[0].score, 50);
+
+  // Getippt mit Buzzer: Die Lösung kommt mit der Antwort
+  await next(1);
+  n.send('buzz'); await n.until((s) => s.state.game.buzz); assert.ok(!secretIn(n, 'Blau'));
+  n.send('answer', { value: 'blau' }); await n.until((s) => s.state.game.judge?.solution === 'Blau'); await e.until((s) => s.state.game.buzz?.answer);
+  assert.ok(!secretIn(e, 'Blau'));
+  n.send('judge', { correct: true }); await phase(1, 'reveal');
+
+  // Reihum: hängt jemand, geht es trotzdem weiter
+  await next(2);
+  const first = n.state.game.turn.playerId;
+  if (first === n.state.me) lead('skip'); else lead('judge', { correct: false });
+  await n.until((s) => s.state.game.turn?.playerId !== first);
+  lead('close'); await phase(2, 'reveal');
+
+  // Alle gleichzeitig: Erst wenn alle abgegeben haben, sieht der Quizmaster Antworten und Lösung
+  await next(3);
+  n.send('answer', { value: 'rot' }); e.send('answer', { value: 'BLAU' }); await n.until((s) => s.state.game.allAnswered);
+  assert.ok(!secretIn(n, 'BLAU') && !secretIn(n, 'Blau'));
+  lead('close'); await phase(3, 'judging');
+  assert.deepEqual([n.state.game.solution, n.state.game.answers.length, e.state.game.solution, e.state.game.answers.length], ['Blau', 2, null, 1]);
+  lead('judge', { playerId: n.state.me, correct: false }); lead('judge', { playerId: e.state.me, correct: true }); lead('close'); await phase(3, 'reveal');
+
+  // Doodle: Wer zeichnet, kennt das Wort und entscheidet
+  await next(4);
+  for (const step of [0, 1]) {
+    const [draws, guesses] = n.state.game.turn.playerId === n.state.me ? [n, e] : [e, n];
+    await draws.until((s) => s.state.game.solution);
+    const word = draws.state.game.solution;
+    assert.ok(!secretIn(guesses, word));
+    draws.send('ready'); await guesses.until((s) => s.state.game.doodle.stage === 'draw'); guesses.send('buzz');
+    await draws.until((s) => s.state.game.judge?.solution === word); await guesses.until((s) => s.state.game.judge);
+    assert.ok(!secretIn(guesses, word));
+    draws.send('judge', { correct: true });
+    await Promise.all([n, e].map((s) => s.until(() => s.state.game.doodle.stage === 'done')));
+    lead('step', { step });
+    if (!step) await Promise.all([n, e].map((s) => s.until(() => s.state.game.doodle.step === 1)));
+  }
+  await phase(4, 'reveal');
+  await next(5); n.send('answer', { value: 1 }); lead('close'); await phase(5, 'reveal');
+  lead('next', { index: 5 }); await n.until((s) => s.state.status === 'finished');
+  assert.deepEqual(n.state.players.map((p) => [p.name, p.score]), [['nils', 50 + 30 + 40 + 100], ['Eva', 30 + 40]]);
+  assert.equal((await gm.req('GET', '/api/ranking')).status, 200);
+
+  // Geht der mitspielende Quizmaster, ist Pause
+  await gm.req('POST', `/api/rounds/${id}/restart`); await n.until((s) => s.state.status === 'lobby');
+  const again = await gm.socket(code, true); again.send('start'); await n.until((s) => s.state.status === 'running');
+  again.close(); n.close(); await e.until((s) => s.state.paused);
+});

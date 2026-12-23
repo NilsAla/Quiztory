@@ -1,6 +1,8 @@
 // Anzeige für Hinweis-Fragen, Sortieren und Früher oder später.
 // Quizmaster und Spieler sehen dieselben Bausteine, der Server schickt Spielern nur, was sie wissen dürfen.
 import { formatNumber, h, plural } from './common.js';
+import { justDragged, sortRow, swipeCard } from './drag.js';
+import { icon } from './icons.js';
 import { WORDS } from './lists.js';
 import { pill } from './pills.js';
 
@@ -18,7 +20,8 @@ export function hintBoard({ hints, phase }) {
 }
 
 // ---------- Früher oder später
-export function chainBoard(s) {
+/** Oben der bekannte Eintrag, darunter der neue. Wer dran ist (send), zieht ihn nach links oder rechts. */
+export function chainBoard(s, send = null) {
   const { chain, phase } = s.game;
   if (!chain) return null;
   if (phase === 'reveal') {
@@ -33,9 +36,16 @@ export function chainBoard(s) {
   return h('div.chain-board',
     h('p.muted.chain-step', `${chain.step + 1} von ${chain.steps}`),
     h('div.chain-card', h('span.chain-label', anchor.label), h('strong', formatNumber(anchor.number))),
-    h('div.chain-card.next', { class: last ? (last.correct ? 'right' : last.guess === null ? '' : 'wrong') : '' },
-      h('span.chain-label', item.label), h('strong', item.number === null ? '?' : formatNumber(item.number))));
+    h('div.chain-card.next', {
+      class: last ? (last.correct ? 'right' : last.guess === null ? '' : 'wrong') : send ? 'mine' : '',
+      ...(send && { onpointerdown: (e) => swipeCard(e, { aim, drop: (side) => send(side > 0 ? 1 : 0) }) }),
+    },
+      h('span.chain-label', item.label), h('strong', item.number === null ? '?' : formatNumber(item.number))),
+    send && h('p.muted.chain-hint', 'Zieh die Karte nach links oder rechts'));
 }
+
+/** Beim Ziehen leuchtet der Knopf auf, der beim Loslassen gilt. */
+const aim = (side) => [0, 1].forEach((value) => document.getElementById(`chain-${value}`)?.classList.toggle('chosen', side === (value ? 1 : -1)));
 
 /** Was gerade passiert ist, solange die Zahl aufgedeckt steht. */
 export function chainNews(s) {
@@ -55,17 +65,19 @@ export function chainTotal({ chain, question: q }, playerId) {
 }
 
 export const chainButtons = (s, enabled, send) => h('div.chain-buttons', WORDS[s.game.chain.words].map((word, value) =>
-  h('button.tile', { type: 'button', id: `chain-${value}`, disabled: !enabled, class: enabled ? '' : 'gray', onclick: () => send(value) }, h('span', { 'aria-hidden': 'true' }, value ? '→' : '←'), word)));
+  h('button.tile', { type: 'button', id: `chain-${value}`, disabled: !enabled, class: enabled ? '' : 'gray', onclick: () => send(value) }, value === 0 && h('span', { 'aria-hidden': 'true' }, '←'), word, value === 1 && h('span', { 'aria-hidden': 'true' }, '→'))));
 
 // ---------- Sortieren
 const drafts = new Map(); // Frage -> angetippte Einträge der Reihe nach
 
-/** Der Reihe nach antippen. Geht auf jedem Handy, ohne dass etwas verrutscht. */
+/** An die richtige Stelle ziehen oder der Reihe nach antippen. Einsortiertes steht oben und hat eine Nummer. */
 export function orderPicker({ key, items, sent, redraw, send }) {
   if (!drafts.has(key)) drafts.set(key, [...(sent ?? [])]);
   const picks = drafts.get(key);
   const full = picks.length === items.length;
+  const shown = [...picks, ...items.map((_, i) => i).filter((i) => !picks.includes(i))];
   const tap = (i) => {
+    if (justDragged()) return;
     const at = picks.indexOf(i);
     if (at >= 0) picks.splice(at, 1);
     else {
@@ -74,12 +86,18 @@ export function orderPicker({ key, items, sent, redraw, send }) {
     }
     redraw();
   };
+  // Nach dem Ziehen gilt die Liste so, wie sie dasteht.
+  const drop = (from, to) => {
+    shown.splice(to, 0, ...shown.splice(from, 1));
+    picks.splice(0, picks.length, ...shown);
+    redraw();
+  };
   return h('div.order-picker',
-    h('p.muted', full ? 'Passt das so? Tipp etwas an, um es wieder herauszunehmen.' : 'Tipp alles der Reihe nach an.'),
-    h('div.tiles', items.map((text, i) => {
-      const place = picks.indexOf(i);
-      return h('button.tile', { type: 'button', id: `order-${i}`, class: place >= 0 ? 'chosen' : '', 'aria-pressed': String(place >= 0), onclick: () => tap(i) },
-        h('span.letter', place >= 0 ? `${place + 1}.` : '–'), h('span.option-text', text));
+    h('p.muted', full ? 'Passt das so? Du kannst noch umsortieren.' : 'Zieh alles an die richtige Stelle oder tipp es der Reihe nach an.'),
+    h('div.tiles', shown.map((i, row) => {
+      const placed = row < picks.length;
+      return h('button.tile', { type: 'button', id: `order-${i}`, class: placed ? 'placed' : '', 'aria-pressed': String(placed), onclick: () => tap(i), onpointerdown: (e) => sortRow(e, drop) },
+        h('span.letter', placed ? `${row + 1}.` : '–'), h('span.option-text', items[i]), h('span.grip', icon('grip')));
     })),
     h('div.actions',
       h('button.btn.primary', { type: 'button', id: 'order-send', disabled: !full, onclick: () => send([...picks]) }, sent ? 'Ändern' : 'Abgeben'),
