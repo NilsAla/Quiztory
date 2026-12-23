@@ -10,6 +10,7 @@ import WebSocket from 'ws';
 import { config } from '../server/config.js';
 import { createApp } from '../server/app.js';
 import { cutMp3, parseMp3 } from '../server/mp3.js';
+import { resultService } from '../server/results.js';
 import { leaderboard } from '../server/rounds.js';
 
 const secret = (n) => `test-${n}-passwort`;
@@ -147,13 +148,13 @@ test('Gesamtrangliste: erkennt Browser wieder, zählt Runden zusammen, verrät k
   };
   const again = async () => (await gm.req('POST', '/api/rounds', { quizId: quiz.id })).body.code;
 
-  assert.deepEqual(await me(anna), { user: null, player: '', ranking: false });
+  assert.deepEqual(await me(anna), { user: null, admin: false, player: '', ranking: false });
   await play(await again(), [[anna, 'Anna', 1]]); // allein zählt nicht
   assert.deepEqual((await gm.req('GET', '/api/ranking')).body, []);
   assert.equal((await anna.req('GET', '/api/ranking')).status, 403);
 
   await play(code, [[anna, 'Änna Größe', 1], [ben, 'Ben', 0]]);
-  assert.deepEqual(await me(anna), { user: null, player: 'Änna Größe', ranking: true });
+  assert.deepEqual(await me(anna), { user: null, admin: false, player: 'Änna Größe', ranking: true });
   const next = await again();
   assert.equal((await anna.req('GET', `/api/join/${next}`)).body.name, 'Änna Größe');
   await play(next, [[anna, 'änna größe', 1], [ben, 'Ben', 1]]);
@@ -168,6 +169,103 @@ test('Gesamtrangliste: erkennt Browser wieder, zählt Runden zusammen, verrät k
   ]);
   assert.ok(!String(res.buffer).includes('device'));
   assert.equal((await browser(ctx).req('GET', '/api/ranking')).status, 403);
+});
+
+test('Verwaltung: nur Admins, Accounts anlegen, Rechte ändern, löschen', async (t) => {
+  const ctx = await setup(t);
+  const { gm: nils } = await hostRound(ctx, [question('all')]);
+  const eva = browser(ctx); const tom = browser(ctx);
+  const login = async (b, name, password) => (await b.req('POST', '/api/login', { name, password })).status;
+  await login(eva, 'eva', secret('eva'));
+  assert.equal((await nils.req('GET', '/api/me')).body.admin, true); // der erste Account
+  assert.equal((await eva.req('GET', '/api/me')).body.admin, false);
+  const all = [['GET', ''], ['POST', '/users', { name: 'x1' }], ['PUT', '/users/nils', {}], ['POST', '/users/nils/password', {}], ['DELETE', '/users/nils'],
+    ['PUT', '/players/abc', {}], ['POST', '/players/abc/merge', {}], ['POST', '/players/abc/split', {}], ['DELETE', '/players/abc']];
+  for (const [method, url, data] of all) {
+    assert.equal((await eva.req(method, `/api/admin${url}`, data)).status, 403, `${method} ${url}`);
+    assert.equal((await browser(ctx).req(method, `/api/admin${url}`, data)).status, 401, `${method} ${url}`);
+  }
+
+  for (const name of ['', 'a', 'Mit Leer', '../x']) assert.equal((await nils.req('POST', '/api/admin/users', { name })).status, 400);
+  assert.equal((await nils.req('POST', '/api/admin/users', { name: 'EVA' })).status, 400);
+  const made = (await nils.req('POST', '/api/admin/users', { name: 'Tom', admin: true })).body;
+  assert.equal(await login(tom, 'tom', made.password), 200);
+  assert.equal((await tom.req('GET', '/api/me')).body.admin, true);
+  const list = await nils.req('GET', '/api/admin');
+  assert.deepEqual(list.body.users.map((u) => [u.name, u.admin, u.me, u.quizzes]), [['nils', true, true, 1], ['eva', false, false, 0], ['tom', true, false, 0]]);
+  assert.ok(!String(list.buffer).includes('password'));
+
+  for (const [method, url] of [['DELETE', ''], ['PUT', ''], ['POST', '/password']]) {
+    assert.equal((await nils.req(method, `/api/admin/users/nils${url}`, method === 'DELETE' ? undefined : {})).status, 400);
+  }
+  await nils.req('PUT', '/api/admin/users/tom', { admin: false });
+  assert.equal((await tom.req('GET', '/api/admin')).status, 403);
+
+  // Eigenes Passwort: altes nötig, man bleibt angemeldet, andere Geräte nicht
+  const other = browser(ctx); await login(other, 'tom', made.password);
+  assert.equal((await tom.req('PUT', '/api/password', { current: 'falsch', next: secret('tom') })).status, 400);
+  assert.equal((await tom.req('PUT', '/api/password', { current: made.password, next: 'kurz' })).status, 400);
+  assert.equal((await tom.req('PUT', '/api/password', { current: made.password, next: secret('tom') })).status, 200);
+  assert.equal((await tom.req('GET', '/api/me')).body.user, 'tom');
+  assert.equal((await other.req('GET', '/api/me')).body.user, null);
+  const reset = (await nils.req('POST', '/api/admin/users/tom/password', {})).body;
+  assert.equal((await tom.req('GET', '/api/me')).body.user, null);
+  assert.equal(await login(tom, 'tom', reset.password), 200);
+
+  // Löschen: Quizze und Runden gehen an den Admin, die Leitung fliegt raus
+  const quiz = (await tom.req('POST', '/api/quizzes', { title: 'Von Tom', content: { questions: [question('all')] } })).body;
+  const { code } = (await tom.req('POST', '/api/rounds', { quizId: quiz.id })).body;
+  const host = await tom.socket(code, true);
+  assert.equal((await nils.req('DELETE', '/api/admin/users/tom')).status, 200);
+  await host.until((s) => s.gone === 'removed');
+  assert.equal((await tom.req('GET', '/api/me')).body.user, null);
+  assert.equal(await login(tom, 'tom', reset.password), 401);
+  assert.equal((await nils.req('GET', `/api/quizzes/${quiz.id}`)).body.mine, true);
+  assert.ok((await nils.req('GET', '/api/rounds')).body.some((r) => r.code === code));
+});
+
+test('Verwaltung: ohne Rollen von früher wird der erste Account Admin', async (t) => {
+  const ctx = await setup(t);
+  const file = path.join(ctx.dataDir, 'users.json');
+  const old = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const u of Object.values(old)) delete u.admin;
+  fs.writeFileSync(file, JSON.stringify(old));
+  await ctx.app.close(); await ctx.boot();
+  assert.deepEqual([ctx.app.users.isAdmin('nils'), ctx.app.users.isAdmin('eva')], [true, false]);
+});
+
+test('Verwaltung: Spieler umbenennen, zusammenlegen, trennen und löschen', () => {
+  const saved = new Map(); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'quiztory-'));
+  const store = { all: () => [...saved.values()], save: (r) => saved.set(r.id, r), remove: (id) => saved.delete(id) };
+  const service = resultService(store, path.join(dir, 'players.json'));
+  const play = (...players) => service.record({ title: 'Q', owner: 'nils', players: players.map(([id, name]) => ({ id, name, device: id })), game: { scores: Object.fromEntries(players.map(([id, , score]) => [id, score])) } });
+  const list = () => service.list().map((p) => [p.name, p.score, p.wins, p.rounds, p.entries]);
+  const id = (name) => service.list().find((p) => p.name === name).id;
+  play(['alt', 'Anna', 100], ['ben', 'Ben', 50]);
+  play(['neu', 'Anni', 30], ['ben', 'Ben', 50]);
+
+  assert.throws(() => service.merge(id('Anna'), id('Anna')), /verschiedene/);
+  assert.throws(() => service.merge(id('Anna'), 'gibtsnicht'), /nicht mehr/);
+  service.merge(id('Anni'), id('Anna'));
+  assert.deepEqual(list(), [['Anna', 130, 1, 2, 2], ['Ben', 100, 1, 2, 1]]);
+  play(['neu', 'Anni', 20], ['ben', 'Ben', 0]); // zählt auch künftig dazu
+  assert.deepEqual(list()[0], ['Anna', 150, 2, 3, 2]);
+  assert.deepEqual(service.ranking('neu').map((r) => [r.name, r.me]), [['Anna', true], ['Ben', false]]);
+  assert.ok(!JSON.stringify(service.ranking('neu')).includes('ben"')); // keine Kennungen
+
+  assert.throws(() => service.rename(id('Anna'), ' '), /Zeichen/);
+  service.rename(id('Anna'), 'Anna K.');
+  assert.equal(list()[0][0], 'Anna K.');
+  service.split(id('Anna K.'));
+  assert.deepEqual(list().map((r) => r.slice(0, 2)), [['Anna K.', 100], ['Ben', 100], ['Anni', 50]]);
+
+  service.merge(id('Anni'), id('Anna K.'));
+  service.forget(id('Anna K.'));
+  assert.deepEqual(list(), [['Ben', 100, 1, 3, 1]]);
+  assert.ok(!/ann/i.test(JSON.stringify([...saved.values()]) + fs.readFileSync(path.join(dir, 'players.json'), 'utf8')));
+  play(['neu', 'Anni', 5], ['ben', 'Ben', 0]);
+  assert.equal(service.list().length, 2); // fängt wieder bei null an
+  fs.rmSync(dir, { recursive: true });
 });
 
 test('Runde überlebt einen Serverneustart, Spieler kehren zurück', async (t) => {

@@ -161,6 +161,16 @@ export function roundService({ store, quizzes, results, config }) {
       changed(round);
     },
 
+    /** Beim Löschen eines Accounts. Wer die Runde gerade leitet, fliegt raus. */
+    transfer(from, to) {
+      for (const round of rounds.values()) {
+        if (round.owner !== from) continue;
+        round.owner = to;
+        store.save(round);
+        for (const c of [...peers(round)]) if (c.role === 'gm') c.close('removed');
+      }
+    },
+
     remove(id, owner) {
       const round = own(id, owner);
       clearTimeout(timers.get(id));

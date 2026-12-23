@@ -315,3 +315,9 @@ beim nächsten Quiz schon eingetragen. Ergebnisse beendeter Runden werden
 gespeichert und ergeben eine Gesamtrangliste über alle Runden. Spieler
 brauchen weiter keinen Account (D014) und bekommen keine Rechte.
 Ergänzt D015: Gäste bleiben jetzt über eine Runde hinaus bekannt.
+
+## D054 – Verwaltung im Web (23.12.2026)
+Admins legen im Web neue Accounts an, auch weitere Admins, und löschen
+sie. Sie können auch Spieler der Gesamtrangliste verwalten.
+Setzt die Rolle Admin aus D015 um und ersetzt die Verwaltung nur per
+Befehl auf dem Server. Der Befehl bleibt als Notausgang.

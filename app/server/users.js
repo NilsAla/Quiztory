@@ -1,4 +1,5 @@
-// Accounts in data/users.json. Angelegt werden sie nur per scripts/user.js.
+// Accounts in data/users.json. Anlegen können sie nur Admins, im Web oder per scripts/user.js.
+// Der allererste Account ist automatisch Admin.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,6 +8,15 @@ import { readJson, writeJson } from './storage.js';
 
 const scrypt = promisify(crypto.scrypt);
 export const USERNAME = /^[a-z0-9_-]{2,30}$/;
+
+export const MIN_PASSWORD = 8;
+
+/** Startpasswort zum Weitergeben, ohne Zeichen, die man leicht verwechselt. */
+export function randomPassword() {
+  const letters = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const part = () => Array.from({ length: 4 }, () => letters[crypto.randomInt(letters.length)]).join('');
+  return `${part()}-${part()}-${part()}`;
+}
 
 export async function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   return `${salt}:${(await scrypt(password, salt, 32)).toString('hex')}`;
@@ -50,9 +60,35 @@ export function userStore(dataDir) {
     list: () => [...load().keys()],
     has: (name) => load().has(name),
     async setPassword(name, password) {
-      const users = load();
-      users.set(name, { ...users.get(name), password: await hashPassword(password) });
+      const hash = await hashPassword(password);
+      const users = load(); // erst nach dem Warten lesen, sonst gingen andere Änderungen verloren
+      users.set(name, { ...(users.size === 0 && { admin: true }), ...users.get(name), password: hash });
       store(users);
+    },
+    /** Legt nur an, wenn der Name noch frei ist. */
+    async create(name, password, admin) {
+      const hash = await hashPassword(password);
+      const users = load();
+      if (users.has(name)) return false;
+      users.set(name, { password: hash, ...((admin || users.size === 0) && { admin: true }) });
+      store(users);
+      return true;
+    },
+    isAdmin: (name) => load().get(name)?.admin === true,
+    setAdmin(name, admin) {
+      const users = load();
+      if (!users.has(name)) return false;
+      users.set(name, { ...users.get(name), admin });
+      store(users);
+      return true;
+    },
+    /** Für Installationen von früher, als es noch keine Rollen gab. */
+    ensureAdmin() {
+      const users = load();
+      const [first] = users.keys();
+      if (!first || [...users.values()].some((u) => u.admin)) return;
+      this.setAdmin(first, true);
+      console.log(`${first} ist jetzt Admin.`);
     },
     remove(name) {
       const users = load();

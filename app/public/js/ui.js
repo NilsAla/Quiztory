@@ -67,6 +67,17 @@ export function ask(title, { text, yes = 'Löschen', danger = true } = {}) {
   });
 }
 
+/** Fenster mit eigenem Inhalt. content(close) liefert die Elemente, das Versprechen löst sich beim Schließen. */
+export function dialog(title, content) {
+  return new Promise((resolve) => {
+    const el = h('dialog.ask', { 'aria-label': title });
+    el.append(h('h2', title), ...[content(() => el.close())].flat());
+    el.addEventListener('close', () => { resolve(); el.remove(); });
+    document.body.append(el);
+    el.showModal();
+  });
+}
+
 /** Auswahl zum Antippen statt Klappliste. options: [Wert, Text, Symbolname oder Element]; value ist bei multiple eine Liste. */
 export function chips({ id, label, options, value, onchange, multiple = false }) {
   const on = (v) => (multiple ? value.includes(v) : v === value);

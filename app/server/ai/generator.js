@@ -54,6 +54,7 @@ export function generatorService({ config, users, quizzes, media }) {
       } catch { /* unbrauchbare Frage auslassen */ }
     }
     if (stop.signal.aborted) return;
+    if (!users.has(job.owner)) throw new UserError('Diesen Account gibt es nicht mehr.');
     if (!questions.length) throw new UserError('Dabei kam keine brauchbare Frage heraus. Versuch es noch mal oder formulier das Thema anders.');
     const title = (typeof answer.title === 'string' && answer.title.trim().slice(0, 80)) || wishes.topic.slice(0, 80);
     job.quizId = quizzes.create(job.owner, { title, content: { defaultInput: 'all', questions } }).id;

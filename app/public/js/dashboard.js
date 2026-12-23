@@ -54,7 +54,7 @@ const quizCard = (q) => h('li.item',
   h('div.actions', play(q), (q.mine || q.editable) && h('a.btn', { href: `/quiz/${q.id}` }, icon('edit'), 'Bearbeiten')));
 
 async function load() {
-  const [all, rounds] = await Promise.all([api('GET', '/api/quizzes'), api('GET', '/api/rounds')]);
+  const [all, rounds, me] = await Promise.all([api('GET', '/api/quizzes'), api('GET', '/api/rounds'), api('GET', '/api/me')]);
   const quizzes = all.filter((q) => q.mine);
   const shared = all.filter((q) => !q.mine);
   const open = rounds.filter((r) => r.status !== 'finished');
@@ -67,6 +67,7 @@ async function load() {
   mount(app,
     header({ home: '/quizze', actions: [
       h('a.btn.quiet', { href: '/rangliste', 'aria-label': 'Gesamtrangliste' }, icon('trophy'), h('span.wide', 'Rangliste')),
+      me.admin && h('a.btn.quiet', { href: '/verwaltung', 'aria-label': 'Verwaltung' }, icon('shield'), h('span.wide', 'Verwaltung')),
       h('a.btn.quiet', { href: '/einstellungen', 'aria-label': 'Einstellungen' }, icon('settings'), h('span.wide', 'Einstellungen')),
       h('button.btn.quiet', { 'aria-label': 'Abmelden', onclick: busy(async () => { await api('POST', '/api/logout'); location.href = '/'; }) }, icon('logout'), h('span.wide', 'Abmelden')),
     ] }),

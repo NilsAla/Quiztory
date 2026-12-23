@@ -86,9 +86,19 @@ Bilder und mündliche Antworten (v2):
 
 ## C. Benutzer und Accounts
 
-- [ ] Stage 1: Accounts legt der Admin per Befehl auf dem Server an,
-      ebenso Passwort-Reset und Löschen. Braucht es später eine
-      Oberfläche und eine Admin-Rolle in der Website?
+- [x] Oberfläche und Admin-Rolle in der Website: ja (D054).
+- [ ] [Annahme] Der erste Account ist automatisch Admin. Weitere Admins
+      ernennt ein Admin.
+- [ ] [Annahme] Alle Admins sind gleichgestellt. Den eigenen Account kann
+      niemand löschen oder herabstufen, so bleibt immer ein Admin übrig.
+- [ ] [Annahme] Wird ein Account gelöscht, gehen seine Quizze und Runden an
+      den Admin, der ihn löscht.
+- [ ] [Annahme] Neue Accounts bekommen ein zufälliges Passwort, das einmal
+      angezeigt wird. Ändern geht in den Einstellungen.
+- [ ] [Annahme] Spieler verwalten heißt: umbenennen, zusammenlegen, trennen
+      und löschen. Sperren gibt es nicht, ein Cookie lässt sich leicht löschen.
+- [ ] Admins sehen private Quizze anderer nicht. D015 sagt "Macht über
+      alles": Soll das so weit gehen?
 
 ## D. Spiele und Eigentum
 
@@ -134,7 +144,7 @@ Bilder und mündliche Antworten (v2):
 - [ ] Unterstützte Sprachen (nur Deutsch?)?
 - [ ] DSGVO, Impressum, Datenschutz bei Gästenamen und Sitzungsdaten?
       Seit D053 bleiben Name und Punkte dauerhaft gespeichert. Es gibt
-      einen Hinweis beim Beitritt, aber noch kein Löschen in der Oberfläche.
+      einen Hinweis beim Beitritt, und Admins können Spieler löschen (D054).
 - [ ] [Annahme] Gesamtrangliste (D053): Sortiert wird nach Punkten, Siege und
       Runden stehen dabei. Es zählen nur Runden bis zum Ende mit mindestens
       zwei Spielern, ab dem Einbau.

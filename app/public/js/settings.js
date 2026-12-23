@@ -9,6 +9,21 @@ let changing = false;
 
 const saved = (next) => { settings = next; changing = false; draw(); };
 
+const passwordForm = () => h('form', {
+  noValidate: true,
+  onsubmit: busy(async (e) => {
+    const { current, next, repeat } = e.target.elements;
+    if (next.value !== repeat.value) { repeat.focus(); throw new Error('Die beiden neuen Passwörter sind verschieden.'); }
+    await api('PUT', '/api/password', { current: current.value, next: next.value });
+    e.target.reset();
+    toast('Neues Passwort gespeichert. Andere Geräte sind abgemeldet.');
+  }),
+},
+[['current', 'Jetziges Passwort', 'current-password'], ['next', 'Neues Passwort', 'new-password'], ['repeat', 'Neues Passwort wiederholen', 'new-password']].map(([name, label, autocomplete]) => h('div.field',
+  h('label', { for: name }, label), h('input', { id: name, name, type: 'password', autocomplete, maxLength: 200 }))),
+h('div.actions', h('button.btn', 'Passwort ändern')));
+const password = passwordForm(); // bleibt stehen, auch wenn der Rest neu zeichnet
+
 function draw() {
   mount(app,
     header({ home: '/quizze', actions: [h('a.btn.small', { href: '/quizze' }, icon('back'), 'Zurück')] }),
@@ -34,7 +49,8 @@ function draw() {
           })()),
           settings.models.length > 0 && h('div', h('a.btn.primary', { href: '/ki' }, icon('spark'), 'Quiz mit KI erstellen')),
         ]
-        : keyForm(saved, changing && (() => { changing = false; draw(); }))));
+        : keyForm(saved, changing && (() => { changing = false; draw(); }))),
+    h('section.card', h('h2', 'Passwort ändern'), password));
 }
 
 busy(async () => { settings = await api('GET', '/api/ai'); draw(); })();

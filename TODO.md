@@ -49,6 +49,7 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 - [x] Songs immer von vorne (D050)
 - [x] Andere Gamemaster dürfen ein Quiz bearbeiten (D051)
 - [x] Spieler wiedererkennen und Gesamtrangliste (D053)
+- [x] Verwaltung im Web für Accounts und Spieler (D054)
 - [ ] KI-Quizze mit echtem Gemini-Schlüssel ausprobieren
 - [ ] [Vorschlag] Mehr als 4 Spieler testen
 

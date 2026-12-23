@@ -531,4 +531,17 @@ p.answers-title { margin: 0; }
 @media (max-width: 360px) {
   .top:has(.top-actions > .btn) .logo-word { display: none; }
   .top .logo { min-width: 44px; }
+  .top-actions { gap: 0; }
+  .top-actions .btn.quiet { padding-inline: 10px; }
 }
+
+/* Verwaltung */
+.rows { border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.row { display: flex; align-items: center; gap: 8px; padding: 14px 10px 14px 18px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row-main { flex: 1; min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.row-name { font-size: 1.1rem; font-weight: 700; }
+.row-name .muted { font-weight: 500; }
+.login-data { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; padding: 16px; border-radius: 14px; background: var(--inset); }
+.login-data dt { color: var(--muted); }
+.login-data dd { margin: 0; font-weight: 700; user-select: all; overflow-wrap: anywhere; }

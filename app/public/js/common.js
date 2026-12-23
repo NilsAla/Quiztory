@@ -34,7 +34,9 @@ export async function api(method, url, data) {
 let toastTimer;
 export function toast(message) {
   let el = document.querySelector('.toast');
-  if (!el) document.body.append((el = h('div.toast', { role: 'status' })));
+  if (!el) el = h('div.toast', { role: 'status' });
+  const root = document.querySelector('dialog[open]') ?? document.body; // sonst läge sie hinter dem Fenster
+  if (el.parentNode !== root) root.append(el);
   el.textContent = message;
   el.classList.add('show');
   clearTimeout(toastTimer);

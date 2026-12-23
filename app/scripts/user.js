@@ -1,7 +1,7 @@
-// Accounts verwalten:  npm run user -- list | add <name> | password <name> | remove <name>
+// Accounts verwalten:  npm run user -- list | add <name> | password <name> | admin <name> | remove <name>
 import readline from 'node:readline';
 import { config } from '../server/config.js';
-import { USERNAME, userStore } from '../server/users.js';
+import { MIN_PASSWORD, USERNAME, userStore } from '../server/users.js';
 
 const [command, rawName] = process.argv.slice(2);
 const users = userStore(config.dataDir);
@@ -28,14 +28,14 @@ function ask(question) {
 
 async function setPassword(done) {
   const password = await ask('Passwort (mindestens 8 Zeichen, Eingabe bleibt unsichtbar): ');
-  if (password.length < 8) fail('Das Passwort ist zu kurz.');
+  if (password.length < MIN_PASSWORD) fail('Das Passwort ist zu kurz.');
   await users.setPassword(name, password);
   console.log(done);
 }
 
 switch (command) {
   case 'list':
-    console.log(users.list().join('\n') || 'Noch keine Accounts.');
+    console.log(users.list().map((n) => (users.isAdmin(n) ? `${n} (Admin)` : n)).join('\n') || 'Noch keine Accounts.');
     break;
   case 'add':
     if (!USERNAME.test(name)) fail('Name: 2 bis 30 Zeichen aus a-z, 0-9, - und _.');
@@ -46,9 +46,13 @@ switch (command) {
     if (!users.has(name)) fail(`${name} gibt es nicht.`);
     await setPassword(`Neues Passwort für ${name} gesetzt.`);
     break;
+  case 'admin':
+    if (!users.setAdmin(name, true)) fail(`${name} gibt es nicht.`);
+    console.log(`${name} ist jetzt Admin.`);
+    break;
   case 'remove':
     console.log(users.remove(name) ? `Account ${name} gelöscht. Seine Quizze bleiben als Dateien liegen.` : `${name} gibt es nicht.`);
     break;
   default:
-    fail('Benutzung: npm run user -- list | add <name> | password <name> | remove <name>');
+    fail('Benutzung: npm run user -- list | add <name> | password <name> | admin <name> | remove <name>');
 }

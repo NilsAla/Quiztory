@@ -14,7 +14,8 @@ erstellen, speichern und mit Freunden spielen können.
   Selbstregistrierung).
 - Nutzer können sich anmelden und abmelden.
 - Nutzer speichern und verwalten eigene Spiele.
-- Accountverwaltung per Befehl auf dem Server [Annahme].
+- Accountverwaltung im Web für Admins (D054), dazu per Befehl auf dem
+  Server.
 
 ### Spielverwaltung
 - Spiele erstellen, bearbeiten, speichern, laden.

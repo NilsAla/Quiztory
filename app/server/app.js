@@ -14,7 +14,7 @@ import { resultService } from './results.js';
 import { roundService } from './rounds.js';
 import { songStore } from './songs.js';
 import { collection } from './storage.js';
-import { userStore } from './users.js';
+import { MIN_PASSWORD, randomPassword, USERNAME, userStore } from './users.js';
 
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
 const PAGES = [
@@ -23,6 +23,7 @@ const PAGES = [
   [/^\/quiz\/[\w-]+$/, 'editor.html'],
   [/^\/ki$/, 'ai.html'],
   [/^\/einstellungen$/, 'settings.html'],
+  [/^\/verwaltung$/, 'admin.html'],
   [/^\/rangliste$/, 'ranking.html'],
   [/^\/leiten\/[\w-]+$/, 'host.html'],
   [/^\/r\/[^/]+$/, 'play.html'],
@@ -36,11 +37,12 @@ const HEADERS = {
 
 export function createApp(config) {
   const users = userStore(config.dataDir);
+  users.ensureAdmin();
   const media = mediaStore(config.dataDir);
   const songs = songStore(config.dataDir, { maxBytes: config.songLimit });
   const folders = ['quizzes', 'rounds'].map((f) => path.join(config.dataDir, f));
   const quizzes = quizService(collection(folders[0]), { media, songs });
-  const results = resultService(collection(path.join(config.dataDir, 'results')));
+  const results = resultService(collection(path.join(config.dataDir, 'results')), path.join(config.dataDir, 'players.json'));
   const rounds = roundService({ store: collection(folders[1]), quizzes, results, config });
   const generator = generatorService({ config: config.ai, users, quizzes, media });
   const cleanup = () => {
@@ -90,6 +92,19 @@ export function createApp(config) {
     const user = currentUser(req);
     if (!user) throw new UserError('Bitte melde dich an.', 401);
     return user;
+  }
+
+  function requireAdmin(req) {
+    const user = requireUser(req);
+    if (!users.isAdmin(user)) throw new UserError('Das dürfen nur Admins.', 403);
+    return user;
+  }
+  /** Den eigenen Account kann niemand löschen oder herabstufen. So bleibt immer ein Admin übrig. */
+  function otherAccount(req, name) {
+    const admin = requireAdmin(req);
+    if (!users.has(name)) throw new UserError('Diesen Account gibt es nicht.', 404);
+    if (name === admin) throw new UserError('Das geht nicht mit deinem eigenen Account.');
+    return admin;
   }
 
   function findRound(req, code) {
@@ -156,8 +171,73 @@ export function createApp(config) {
   const routes = [
     ['GET', /^\/api\/me$/, (req) => {
       const user = currentUser(req);
-      return { user, player: lastName(req), ranking: Boolean(user) || results.knows(deviceOf(req)?.id) };
+      return { user, admin: Boolean(user) && users.isAdmin(user), player: lastName(req), ranking: Boolean(user) || results.knows(deviceOf(req)?.id) };
     }],
+    ['PUT', /^\/api\/password$/, async (req, res) => {
+      const { current, next } = await body(req);
+      const user = requireUser(req);
+      const ip = clientIp(req);
+      loginLimit.check(ip);
+      if (!(await users.verify(user, String(current ?? '').slice(0, 200)))) {
+        loginLimit.fail(ip);
+        throw new UserError('Dein jetziges Passwort stimmt nicht.');
+      }
+      if (typeof next !== 'string' || next.length < MIN_PASSWORD || next.length > 200) throw new UserError(`Das neue Passwort braucht mindestens ${MIN_PASSWORD} Zeichen.`);
+      await users.setPassword(user, next);
+      setCookie(req, res, 'login', users.issue(user, config.loginDays), config.loginDays);
+      return {};
+    }],
+
+    ['GET', /^\/api\/admin$/, (req) => {
+      const admin = requireAdmin(req);
+      return {
+        users: users.list().map((name) => ({ name, admin: users.isAdmin(name), me: name === admin, quizzes: quizzes.count(name) })),
+        players: results.list(),
+      };
+    }],
+    ['POST', /^\/api\/admin\/users$/, async (req) => {
+      const raw = await body(req);
+      requireAdmin(req);
+      const name = String(raw.name ?? '').trim().toLowerCase();
+      if (!USERNAME.test(name)) throw new UserError('Der Name braucht 2 bis 30 Zeichen: a bis z, Ziffern, - und _.');
+      const password = randomPassword();
+      if (!(await users.create(name, password, raw.admin === true))) throw new UserError('Diesen Namen gibt es schon.');
+      return { name, password };
+    }],
+    ['PUT', /^\/api\/admin\/users\/([\w-]+)$/, async (req, res, name) => {
+      const { admin } = await body(req);
+      otherAccount(req, name);
+      users.setAdmin(name, admin === true);
+      return {};
+    }],
+    ['POST', /^\/api\/admin\/users\/([\w-]+)\/password$/, async (req, res, name) => {
+      otherAccount(req, name);
+      const password = randomPassword();
+      await users.setPassword(name, password);
+      return { name, password };
+    }],
+    ['DELETE', /^\/api\/admin\/users\/([\w-]+)$/, (req, res, name) => {
+      const admin = otherAccount(req, name);
+      users.remove(name);
+      quizzes.transfer(name, admin);
+      rounds.transfer(name, admin);
+      return {};
+    }],
+    ['PUT', /^\/api\/admin\/players\/(\w+)$/, async (req, res, id) => {
+      const { name } = await body(req);
+      requireAdmin(req);
+      results.rename(id, name);
+      return {};
+    }],
+    ['POST', /^\/api\/admin\/players\/(\w+)\/merge$/, async (req, res, id) => {
+      const { into } = await body(req);
+      requireAdmin(req);
+      results.merge(id, into);
+      return {};
+    }],
+    ['POST', /^\/api\/admin\/players\/(\w+)\/split$/, (req, res, id) => (requireAdmin(req), results.split(id), {})],
+    ['DELETE', /^\/api\/admin\/players\/(\w+)$/, (req, res, id) => (requireAdmin(req), results.forget(id), {})],
+
     ['GET', /^\/api\/ranking$/, (req) => {
       const me = deviceOf(req)?.id;
       if (!currentUser(req) && !results.knows(me)) throw new UserError('Die siehst du, sobald du eine Runde zu Ende gespielt hast.', 403);

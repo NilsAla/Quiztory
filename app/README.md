@@ -18,11 +18,16 @@ Browserfenster (privater Modus) nehmen. Mit Handys im selben WLAN:
 
 ## Accounts
 
+Admins verwalten Accounts und Spieler im Web unter `/verwaltung`. Der erste
+Account ist automatisch Admin. Für den Anfang und für Notfälle geht es auch auf
+dem Server:
+
 | Befehl | Wirkung |
 |---|---|
 | `npm run user -- list` | Alle Accounts anzeigen |
 | `npm run user -- add <name>` | Account anlegen |
 | `npm run user -- password <name>` | Neues Passwort, meldet überall ab |
+| `npm run user -- admin <name>` | Zum Admin machen |
 | `npm run user -- remove <name>` | Account löschen, Quizze bleiben liegen |
 
 Änderungen gelten sofort, ohne Neustart.
@@ -120,7 +125,8 @@ Im Datenordner liegen `users.json` (Passwörter nur als Hash,
 Gemini-Schlüssel verschlüsselt), `secret`, `quizzes/`, `rounds/`, `results/`,
 `images/` und `songs/`. In `results/` liegt je beendeter Runde eine Datei mit
 Namen und Punkten für die Gesamtrangliste. Löscht man eine, zählt die Runde
-nicht mehr. Für ein Backup reicht eine Kopie des ganzen Ordners. Ohne
+nicht mehr. In `players.json` steht, welche Spieler ein Admin umbenannt oder
+zusammengelegt hat. Für ein Backup reicht eine Kopie des ganzen Ordners. Ohne
 `secret` müssen Gemini-Schlüssel neu eingetragen werden. Der Ordner gehört
 nicht ins Git-Repo. Es darf nur ein Serverprozess gleichzeitig laufen.
 
@@ -129,7 +135,7 @@ nicht ins Git-Repo. Es darf nur ein Serverprozess gleichzeitig laufen.
 - `server/app.js`: Routen, Login-Prüfung, WebSocket
 - `server/rounds.js`: Lobby, Verbindungen, Speichern, Timer; kennt keine
   Spielregeln
-- `server/results.js`: Ergebnisse und Gesamtrangliste
+- `server/results.js`: Ergebnisse, Gesamtrangliste und Spielerverwaltung
 - `server/modes/index.js`: Register der Spielmodi samt Schnittstelle
 - `server/modes/quiz/`: Quiz-Modus, je Antwortart eine Datei in `inputs/`,
   Aufdecken in `reveal.js`

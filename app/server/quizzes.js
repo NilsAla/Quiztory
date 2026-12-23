@@ -70,6 +70,11 @@ export function quizService(store, { media, songs }) {
       store.save(quiz);
       return seen(quiz, user);
     },
+    count: (owner) => store.all().filter((q) => q.owner === owner).length,
+    /** Beim Löschen eines Accounts: Quizze gehen nicht verloren, sondern wechseln den Besitzer. */
+    transfer(from, to) {
+      for (const quiz of store.all()) if (quiz.owner === from) store.save({ ...quiz, owner: to });
+    },
     remove(id, owner) {
       own(id, owner);
       store.remove(id);
