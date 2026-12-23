@@ -463,3 +463,15 @@ Grenztest mit 8 simulierten Spielern plus Quizmaster auf einem Rechner,
 ohne echtes Internet: alle Fragearten bis auf Songs durchgespielt,
 Doodle in fünf Runden gleichzeitig ohne verlorene Striche. Die Auswahl
 steht in `maxPlayers` in `app/server/config.js`.
+
+## D068 – Gamemaster spielen bei anderen mit (23.12.2026)
+Eingeloggte Gamemaster und Admins können als Spieler mitmachen. Jeder
+Gamemaster sieht, welche Quizze gerade bei anderen laufen, und kann
+einsteigen, solange die Runde in der Lobby ist.
+
+Umsetzung, noch nicht einzeln bestätigt: „Aktiv“ heißt, dass gerade
+jemand verbunden ist. Zu sehen sind Titel, Quizmaster, Stand und
+Spielerzahl, auch bei privaten Quizzen, aber keine Fragen. Den Code
+gibt es nur, wenn noch Platz in der Lobby ist oder man schon mitspielt.
+Probeläufe tauchen nicht auf. Die Liste aktualisiert sich alle vier
+Sekunden.

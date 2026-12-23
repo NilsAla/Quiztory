@@ -55,6 +55,33 @@ const quizCard = (q) => h('li.item',
     ])),
   h('div.actions', play(q), (q.mine || q.editable) && h('a.btn', { href: `/quiz/${q.id}` }, icon('edit'), 'Bearbeiten')));
 
+// ---------- Runden der anderen
+const POLL_MS = 4000;
+const activeSlot = h('div.active-rounds', { hidden: true });
+let activeSeen = '';
+
+const activeCard = (r) => h('li.item',
+  h('div.item-head', h('div',
+    h('span.tag', { class: r.status === 'running' ? 'idle' : '' }, r.status === 'running' ? `Läuft schon, Frage ${r.question} von ${r.total}` : 'Wartet auf den Start'),
+    h('h3', r.title),
+    h('p.meta', h('span', `von ${r.owner}`), h('span', icon('users'), r.status === 'lobby' ? `${r.players} von ${r.maxPlayers}` : plural(r.players, 'Spieler', 'Spieler'))))),
+  r.code
+    ? h('div.actions', h('a.btn.primary', { href: `/r/${r.code}` }, icon('play'), r.joined ? 'Zurück ins Spiel' : 'Mitspielen'))
+    : r.status === 'lobby' && h('p.muted', 'Alle Plätze sind belegt.'));
+
+/** Aktualisiert sich von selbst, ohne den Rest der Seite anzufassen. */
+async function loadActive() {
+  const list = await api('GET', '/api/rounds/active');
+  const now = JSON.stringify(list);
+  if (now === activeSeen) return;
+  activeSeen = now;
+  activeSlot.hidden = !list.length;
+  mount(activeSlot, h('section.block', h('h2', 'Gerade aktiv bei anderen'), h('ul.grid', list.map(activeCard))));
+}
+const refresh = () => { if (!document.hidden) loadActive().catch(() => { /* kurz offline: beim nächsten Mal */ }); };
+setInterval(refresh, POLL_MS);
+document.addEventListener('visibilitychange', refresh);
+
 async function load() {
   const [all, rounds, me] = await Promise.all([api('GET', '/api/quizzes'), api('GET', '/api/rounds'), api('GET', '/api/me')]);
   const quizzes = all.filter((q) => q.mine);
@@ -74,7 +101,8 @@ async function load() {
       h('button.btn.quiet', { 'aria-label': 'Abmelden', onclick: busy(async () => { await api('POST', '/api/logout'); location.href = '/'; }) }, icon('logout'), h('span.wide', 'Abmelden')),
     ] }),
 
-    recent.length > 0 && h('section.block', h('h2', 'Offene Runden'), h('ul.grid', recent.map(roundCard))),
+    activeSlot,
+    recent.length > 0 && h('section.block', h('h2', 'Deine offenen Runden'), h('ul.grid', recent.map(roundCard))),
 
     h('section.block',
       h('div.section-head', h('h1', 'Deine Quizze'), quizzes.length > 0 && h('div.actions', create)),
@@ -87,3 +115,4 @@ async function load() {
 }
 
 busy(load)();
+refresh();

@@ -1131,3 +1131,33 @@ test('Lobby: Wahl zwischen 4 und 8 Spielern, zu kurze Fragen fallen vor dem Star
   await host.until((s) => s.state.status === 'lobby');
   assert.equal(host.state.maxPlayers, 8); // bleibt beim Neustart
 });
+
+test('Aktive Runden: andere Gamemaster sehen sie und können aus der Lobby mitspielen', async (t) => {
+  const ctx = await setup(t);
+  const { gm, quiz, code } = await hostRound(ctx, [question('all')]);
+  const eva = browser(ctx);
+  assert.equal((await eva.req('GET', '/api/rounds/active')).status, 401);
+  await eva.req('POST', '/api/login', { name: 'eva', password: secret('eva') });
+  const active = async (who = eva) => (await who.req('GET', '/api/rounds/active')).body;
+  assert.deepEqual(await active(), []); // niemand verbunden
+  const host = await gm.socket(code, true); await host.until((s) => s.state);
+  assert.deepEqual(await active(), [{ title: 'Test', owner: 'nils', status: 'lobby', players: 0, maxPlayers: 4, question: 0, total: 1, joined: false, code }]);
+  assert.deepEqual(await active(gm), []); // eigene stehen schon woanders
+  await gm.req('POST', '/api/trials', { quizId: quiz.id });
+  assert.equal((await active()).length, 1); // Probeläufe bleiben privat
+
+  assert.equal((await eva.req('GET', `/api/join/${code}`)).body.name, 'eva'); // Vorschlag aus dem Account
+  assert.equal((await eva.req('POST', `/api/join/${code}`, { name: 'Eva' })).status, 200);
+  const player = await eva.socket(code); await player.until((s) => s.state);
+  assert.deepEqual([player.state.role, (await active())[0].joined], ['player', true]);
+  await assert.rejects(eva.socket(code, true)); // mitspielen heißt nicht leiten
+
+  await ctx.app.users.setPassword('kim', secret('kim'));
+  const kim = browser(ctx); await kim.req('POST', '/api/login', { name: 'kim', password: secret('kim') });
+  assert.equal((await active(kim))[0].code, code);
+  for (const n of ['B', 'C', 'D']) await joinAs(ctx, code, n);
+  assert.deepEqual([(await active(kim))[0].players, 'code' in (await active(kim))[0]], [4, false]); // voll
+  host.send('start'); await host.until((s) => s.state.status === 'running');
+  assert.deepEqual([(await active(kim))[0].status, 'code' in (await active(kim))[0]], ['running', false]);
+  assert.equal((await active())[0].code, code); // Eva darf zurück
+});

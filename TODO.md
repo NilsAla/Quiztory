@@ -64,6 +64,7 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 - [x] KI-Bild einmal mit echtem Gemini-Schlüssel testen
 - [ ] KI-Quizze mit echtem Gemini-Schlüssel ausprobieren
 - [x] Bis zu 8 Spieler, in der Lobby wählbar (D067)
+- [x] Aktive Runden sehen und als Gamemaster mitspielen (D068)
 
 ## Danach
 

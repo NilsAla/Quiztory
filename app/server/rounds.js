@@ -230,6 +230,19 @@ export function roundService({ store, quizzes, results, config }) {
           players: r.players.map((p) => p.name), question: r.game ? r.game.index + 1 : 0, total: r.content.questions.length,
         })),
 
+    /** Runden der anderen, in denen gerade jemand verbunden ist. Liegengebliebene zählen nicht. */
+    active: (user) =>
+      [...rounds.values()]
+        .filter((r) => r.owner !== user && !r.trial && r.status !== 'finished' && peers(r).size > 0)
+        .sort((a, b) => (a.status === 'running') - (b.status === 'running') || b.createdAt - a.createdAt)
+        .map((round) => ({
+          round,
+          info: {
+            title: round.title, owner: round.owner, status: round.status, players: round.players.length, maxPlayers: limitOf(round),
+            question: round.game ? round.game.index + 1 : 0, total: round.content.questions.length,
+          },
+        })),
+
     create(owner, quizId) {
       const round = build(owner, quizId);
       store.save(round);

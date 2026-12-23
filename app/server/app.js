@@ -387,6 +387,12 @@ export function createApp(config) {
     }],
 
     ['GET', /^\/api\/rounds$/, (req) => rounds.list(requireUser(req))],
+    ['GET', /^\/api\/rounds\/active$/, (req) => rounds.active(requireUser(req)).map(({ round, info }) => {
+      const joined = Boolean(playerOf(req, round));
+      // Den Code gibt es nur, wenn man damit auch etwas anfangen kann.
+      const open = joined || (round.status === 'lobby' && info.players < info.maxPlayers);
+      return { ...info, joined, ...(open && { code: round.code }) };
+    })],
     ['POST', /^\/api\/rounds$/, async (req) => {
       const user = requireUser(req);
       return { code: rounds.create(user, (await body(req)).quizId).code };
@@ -427,7 +433,7 @@ export function createApp(config) {
         rounds.remember(round, player, known.id);
         rememberPlayer(req, res, player.name, known);
       }
-      return { code: round.code, title: round.title, status: round.status, joined: Boolean(player), name: lastName(req) };
+      return { code: round.code, title: round.title, status: round.status, joined: Boolean(player), name: lastName(req) || (currentUser(req) ?? '').slice(0, 20) };
     }],
     ['POST', /^\/api\/join\/([^/]+)$/, async (req, res, code) => {
       const round = findRound(req, code);

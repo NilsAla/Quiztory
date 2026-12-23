@@ -193,7 +193,7 @@ input[type=range] { min-height: 36px; padding: 0; border: 0; background: none !i
 .login[open] summary { color: var(--ink); }
 
 /* Übersicht */
-.top + .block { margin-top: 10px; }
+:is(.top, .active-rounds[hidden]) + .block, .active-rounds { margin-top: 10px; }
 .block { margin-bottom: 34px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; }
 .item { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
