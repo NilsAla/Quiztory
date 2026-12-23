@@ -16,7 +16,7 @@ import { songStore } from './songs.js';
 import { collection } from './storage.js';
 import { MIN_PASSWORD, randomPassword, USERNAME, userStore } from './users.js';
 
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.webp': 'image/webp', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2' };
 const PAGES = [
   [/^\/$/, 'index.html'],
   [/^\/quizze$/, 'dashboard.html'],
@@ -382,7 +382,7 @@ export function createApp(config) {
       res.end(fs.readFileSync(path.join(config.publicDir, '404.html')));
       return;
     }
-    res.writeHead(200, { 'Content-Type': type.startsWith('text/') ? `${type}; charset=utf-8` : type, 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': type.startsWith('text/') ? `${type}; charset=utf-8` : type, 'Cache-Control': type.startsWith('font/') ? 'public, max-age=2592000' : 'no-cache' });
     res.end(fs.readFileSync(file));
   }
 

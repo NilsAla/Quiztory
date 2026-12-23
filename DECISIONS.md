@@ -329,3 +329,7 @@ Frage.
 
 ## D056 – Logo (23.12.2026)
 Quiztory bekommt das Buzzer-Logo aus `app/public/logo.jpg`.
+
+## D057 – Schrift Fredoka (23.12.2026)
+Die ganze Oberfläche nutzt Fredoka, passend zum Logo. Die Schrift liegt
+auf dem eigenen Server, es wird nichts von Google nachgeladen.
