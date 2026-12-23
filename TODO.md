@@ -63,7 +63,7 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 - [x] Fragenart Doodle: zeichnen und erraten (D066)
 - [x] KI-Bild einmal mit echtem Gemini-Schlüssel testen
 - [ ] KI-Quizze mit echtem Gemini-Schlüssel ausprobieren
-- [ ] [Vorschlag] Mehr als 4 Spieler testen
+- [x] Bis zu 8 Spieler, in der Lobby wählbar (D067)
 
 ## Danach
 

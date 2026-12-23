@@ -338,7 +338,8 @@ p.answers-title { margin: 0; }
 .qr { padding: 10px; border-radius: 18px; background: #fff; max-width: 100%; height: auto; box-shadow: 0 0 0 1px var(--line); }
 .link { user-select: all; color: var(--muted); font-size: .92rem; }
 .names { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.names li { background: var(--inset); border-radius: 999px; padding: 8px 18px; font-weight: 700; animation: rise .2s ease-out; }
+.names li { background: var(--inset); border-radius: 999px; padding: 8px 18px; font-weight: 700; }
+.names li:last-child { animation: rise .2s ease-out; }
 .names .me { background: var(--ink); color: var(--surface); }
 .names .away { opacity: .5; }
 
@@ -446,7 +447,8 @@ p.answers-title { margin: 0; }
 .score-box { position: relative; }
 .top .rank-button { min-height: 46px; padding: 8px 14px; box-shadow: 0 3px 0 var(--edge); }
 .top .rank-button[aria-expanded=true] { background: var(--ink); color: var(--surface); }
-.score-list { position: absolute; right: 0; top: calc(100% + 10px); width: min(300px, calc(100vw - 32px)); padding: 16px; border-radius: 18px; background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--float); animation: rise .16s ease-out; }
+.score-list { position: absolute; right: 0; top: calc(100% + 10px); width: min(300px, calc(100vw - 32px)); padding: 16px; border-radius: 18px; background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--float); }
+.score-list.opening { animation: rise .16s ease-out; } /* nur beim Öffnen, nicht bei jedem neuen Punktestand */
 .score-list h2 { margin: 0 0 8px; font-size: 1.1rem; }
 .score-list li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 12px; border-radius: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .score-list .me { background: var(--inset); }
@@ -711,3 +713,8 @@ p.answers-title { margin: 0; }
   .drawing > .paper { grid-column: 1; grid-row: 1 / 4; width: max(180px, 100dvh - 96px); }
   .play-area:has(+ .trial-bar) .drawing > .paper { width: max(180px, 100dvh - 180px); }
 }
+
+/* Lobby: 4 oder 8 Spieler */
+.segmented button:disabled { opacity: .45; cursor: default; }
+.shortage { display: grid; justify-items: center; gap: 6px; max-width: 460px; padding: 14px 18px; border-radius: 16px; background: var(--inset); text-align: center; }
+.shortage p { margin: 0; overflow-wrap: anywhere; }

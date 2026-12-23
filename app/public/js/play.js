@@ -17,6 +17,7 @@ const app = document.getElementById('app');
 const code = decodeURIComponent(location.pathname.split('/')[2]);
 let room;
 let showAll = false;
+let openedAt = 0;
 addEventListener('click', (e) => { if (showAll && !e.target.closest('.score-box')) { showAll = false; room.redraw(); } });
 const drafts = {}; // Frage-Nummer -> angefangener Text
 
@@ -30,8 +31,8 @@ const rename = (s) => renameMe(s.players.find((p) => p.id === s.me).name, { code
 function ranking(s) {
   const rank = (p) => 1 + s.players.filter((o) => o.score > p.score).length; // Punktgleiche teilen sich den Platz
   return h('div.score-box',
-    h('button.btn.rank-button', { id: 'score', type: 'button', 'aria-expanded': String(showAll), onclick: () => { showAll = !showAll; room.redraw(); } }, icon('trophy'), 'Rangliste'),
-    showAll && h('div.score-list',
+    h('button.btn.rank-button', { id: 'score', type: 'button', 'aria-expanded': String(showAll), onclick: () => { showAll = !showAll; openedAt = performance.now(); room.redraw(); } }, icon('trophy'), 'Rangliste'),
+    showAll && h('div.score-list', { class: performance.now() - openedAt < 160 ? 'opening' : '' },
       h('h2', 'Rangliste'),
       h('ol', [...s.players].sort((x, y) => y.score - x.score).map((p) =>
         h('li', { class: p.id === s.me ? 'me' : '' }, h('span.rank', `${rank(p)}.`), h('span.name', p.name), h('span', String(p.score))))),

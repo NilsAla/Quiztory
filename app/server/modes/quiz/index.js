@@ -1,4 +1,5 @@
 import { UserError } from '../../errors.js';
+import { shortages } from './seats.js';
 import { validate, LIMITS } from './validate.js';
 import { all } from './inputs/all.js';
 import { buzzer } from './inputs/buzzer.js';
@@ -93,6 +94,7 @@ function handle(game, content, ctx, actor, action) {
 export const quizMode = {
   manifest: { id: 'quiz', name: 'Quiz', inputs: Object.keys(inputs), limits: LIMITS },
   validate,
+  shortages,
   generate,
 
   /** Alle Bilder und Songs, die in diesem Inhalt stecken. */

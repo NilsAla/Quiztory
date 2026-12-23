@@ -61,6 +61,15 @@ function lobby(s) {
         try { await navigator.clipboard.writeText(invite.url); toast('Link kopiert.'); } catch { toast('Kopieren geht hier nicht. Markier den Link von Hand.'); }
       },
     }, icon('copy'), 'Link kopieren'),
+    h('div.speaker', h('span', { id: 'size-label' }, 'Spieler'),
+      h('div.segmented', { role: 'group', 'aria-labelledby': 'size-label' }, s.sizes.map((max) => h('button', {
+        type: 'button', id: `size-${max}`, 'aria-pressed': String(s.maxPlayers === max), disabled: s.players.length > max,
+        onclick: () => room.send('size', { max }),
+      }, `Bis ${max}`)))),
+    s.shortages.length > 0 && h('div.shortage', { role: 'status' },
+      h('p', h('strong', `Für ${s.maxPlayers} Spieler fehlt noch was`)),
+      s.shortages.map((line) => h('p', line)),
+      h('a.btn.small', { href: `/quiz/${s.quizId}` }, icon('edit'), 'Quiz ergänzen')),
     h('button.btn.primary.big', { id: 'start', disabled: !s.players.length, onclick: () => room.send('start') },
       s.players.length ? `Mit ${plural(s.players.length, 'Spieler', 'Spielern')} starten` : 'Warte auf Spieler'),
     h('div.guess-box', guessToggle(redraw), h('p.muted', 'Die Lösung bleibt für dich verdeckt, bis der Erste buzzert oder alle geantwortet haben.')));

@@ -902,12 +902,16 @@ test('KI-Quiz: Modelle, Fragearten, Bilder mit Quelle, Schlüssel bleibt geheim'
     aiQuestion('hints', { answer: 'Elvis', hints: ['a', 'b', 'c', 'd', 'e'] }),
     aiQuestion('order', { sorted: ['Rom', 'Köln', 'Berlin', 'Bonn', 'Kiel'] }),
     aiQuestion('chain', { compare: 'time', entries: Array.from({ length: 13 }, (_, i) => ({ label: `Film ${i}`, number: 1950 + ((i * 5) % 13) })) }),
-    aiQuestion('chain', { compare: 'time', entries: [] }), aiQuestion('order'), aiQuestion('hints', { hints: 'x' }), // unbrauchbar
+    aiQuestion('quickfire', { prompts: Array.from({ length: 12 }, (_, i) => `Nenn etwas ${i}`) }),
+    aiQuestion('doodle', { question: 'Was wird gezeichnet?', doodles: Array.from({ length: 12 }, (_, i) => `Tier ${i}`) }),
+    aiQuestion('chain', { compare: 'time', entries: [] }), aiQuestion('order'), aiQuestion('doodle', { question: 'Leer?' }), aiQuestion('hints', { hints: 'x' }), // unbrauchbar
   ];
-  const more = await generate({ kinds: ['hints', 'order', 'chain'], pictures: false });
-  assert.deepEqual([more.status, more.missing], ['done', 2]);
+  const more = await generate({ kinds: ['hints', 'order', 'chain', 'quickfire', 'doodle'], pictures: false });
+  assert.deepEqual([more.status, more.missing], ['done', 0]);
+  assert.match(JSON.stringify(web.asked.at(-1)), /Regenschirm.*Keine Eigennamen/); // Vorgaben fürs Zeichnen kommen an
   const { questions } = (await nils.req('GET', `/api/quizzes/${more.quizId}`)).body.content;
-  assert.deepEqual(questions.map((q) => [q.content.kind, q.settings.input, q.settings.points]), [['spoken', 'buzzer', 100], ['order', 'all', 100], ['chain', 'chain', 50]]);
+  assert.deepEqual(questions.map((q) => [q.content.kind, q.settings.input, q.settings.points]), [['spoken', 'buzzer', 100], ['order', 'all', 100], ['chain', 'chain', 50], ['quickfire', 'quickfire', 100], ['doodle', 'doodle', 100]]);
+  assert.deepEqual([questions[3].content.prompts.length, questions[4].content.doodles.length, questions[4].settings.drawSeconds], [12, 12, 60]);
   assert.equal(questions[0].content.hints.length, 5);
 
   web.fail = { status: 429 };
@@ -1092,4 +1096,38 @@ test('Doodle: Striche gehen live an die anderen, ohne Rundenzustand und Protokol
   host.send('judge', { correct: true }); await ben.ws.until((s) => s.state.game.doodle.stage === 'done');
   assert.deepEqual(ben.ws.state.players.map((p) => p.score), [100, 100]);
   assert.equal(ben.ws.state.game.solution, word);
+});
+
+test('Lobby: Wahl zwischen 4 und 8 Spielern, zu kurze Fragen fallen vor dem Start auf', async (t) => {
+  const ctx = await setup(t);
+  const doodle = (n) => ({ content: { kind: 'doodle', text: 'Was ist das?', doodles: Array.from({ length: n }, (_, i) => `Wort ${i}`) }, settings: { points: 100, drawSeconds: 30 } });
+  const { gm, quiz, code } = await hostRound(ctx, [doodle(4)]);
+  const host = await gm.socket(code, true);
+  await host.until((s) => s.state);
+  assert.deepEqual([host.state.maxPlayers, host.state.sizes, host.state.shortages], [4, [4, 8], []]);
+  const players = [];
+  for (const n of ['A', 'B', 'C', 'D']) players.push(await joinAs(ctx, code, n));
+  assert.match((await joinAs(ctx, code, 'E')).res.body.error, /voll/);
+  players[0].ws.send('size', { max: 8 }); // Spieler dürfen das nicht
+  await players[0].ws.until((s) => s.errors.length);
+  host.send('size', { max: 5 }); await host.until((s) => s.errors.length === 1);
+  host.send('size', { max: 8 }); await host.until((s) => s.state.maxPlayers === 8);
+  assert.match(host.state.shortages[0], /Frage 1 \(Doodle\) hat nur 4 Wörter/);
+  for (const n of ['E', 'F', 'G', 'H']) players.push(await joinAs(ctx, code, n));
+  assert.match((await joinAs(ctx, code, 'I')).res.body.error, /voll/);
+  await host.until((s) => s.state.players.length === 8);
+  assert.ok(!('shortages' in players[7].ws.state));
+  host.send('size', { max: 4 }); await host.until((s) => s.errors.length === 2);
+  host.send('start'); await host.until((s) => s.errors.length === 3);
+  assert.match(host.errors[2], /Ihr seid 8/);
+  assert.equal(host.state.status, 'lobby');
+
+  assert.equal((await gm.req('PUT', `/api/quizzes/${quiz.id}`, { title: 'Test', content: { questions: [doodle(8)] } })).status, 200);
+  host.send('start'); await host.until((s) => s.state.status === 'running'); // übernimmt das ergänzte Quiz
+  host.send('open', { index: 0 }); await host.until((s) => s.state.game.phase === 'question');
+  assert.equal(host.state.game.doodle.steps, 8);
+  host.send('step', { step: 0 }); await host.until((s) => s.state.game.doodle.step === 1);
+  assert.equal((await gm.req('POST', `/api/rounds/${host.state.id}/restart`)).status, 200);
+  await host.until((s) => s.state.status === 'lobby');
+  assert.equal(host.state.maxPlayers, 8); // bleibt beim Neustart
 });

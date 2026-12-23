@@ -11,9 +11,10 @@ export function quickBoard(s) {
   const { quick, phase, question: q } = s.game;
   if (!quick?.asked) return null;
   if (phase === 'reveal') {
-    return h('ul.quick-list', quick.result.map((r) => h('li', { class: r.lost ? 'lost' : '' },
+    // Wer keine Stimme hat, steht nicht da: Bei acht Spielern wäre das eigene Ergebnis sonst nicht zu sehen.
+    return h('ul.quick-list', quick.result.filter((r) => r.voters.length).map((r) => h('li', { class: r.lost ? 'lost' : '' },
       h('span.quick-who', pill(s, r.playerId), h('strong', plural(r.voters.length, 'Stimme', 'Stimmen')), r.lost && h('span.quick-loss', `−${q.points}`)),
-      r.voters.length > 0 && h('span.quick-voters', h('span.muted', 'von'), r.voters.map((v) => pill(s, v))))));
+      h('span.quick-voters', h('span.muted', 'von'), r.voters.map((v) => pill(s, v))))));
   }
   if (quick.stage === 'ask') {
     const own = s.game.turn?.playerId === s.me;

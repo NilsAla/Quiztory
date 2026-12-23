@@ -28,6 +28,7 @@ erstellen, speichern und mit Freunden spielen können.
 - Lobby mit Spielerliste.
 - Der Gamemaster startet das Spiel.
 - Maximal 4 Spieler plus GM (konfigurierbar, nicht im Code fest).
+  Seit D067 in der Lobby auf 8 umstellbar.
 - Wiederverbinden per Cookie-Token, ohne Frist.
 - Fällt der GM aus, pausiert die Runde (D031).
 - Runden werden gespeichert: fortsetzen, neu starten, löschen (D032).
@@ -54,7 +55,7 @@ Details: QUIZ_MODE.md
 - Bilder, Audio, Video und Effekte (Bilder sind seit v2 dabei, D037)
 - Skripte oder Generatoren für Fragen
 - Spielform mit mitspielendem GM
-- Mehr als 4 Spieler
+- Mehr als 4 Spieler (seit D067 bis 8 möglich)
 - Komplexe Kombinationen mehrerer Mechanismen
 - Experimentiermodus
 - Umfangreiche Statistiken

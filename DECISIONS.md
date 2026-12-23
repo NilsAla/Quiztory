@@ -449,3 +449,17 @@ normalen Änderung der Runde.
 KI-Quizze können Hinweise, Früher/Später, Sortieren, Quick Fire und
 Doodle erzeugen (23.12.2026 bestätigt). Für Doodle gelten eigene
 Vorgaben: einfache, bekannte Dinge, keine Eigennamen, nichts Abstraktes.
+
+## D067 – Wahl zwischen 4 und 8 Spielern (23.12.2026)
+In der Lobby stellt der Quizmaster ein, ob bis zu 4 oder bis zu 8
+Spieler mitmachen können. Am Anfang gilt 4.
+
+Umsetzung, noch nicht einzeln bestätigt: Früher/Später, Quick Fire und
+Doodle brauchen mindestens so viele Einträge wie Spieler. Die Lobby
+sagt, welche Frage zu kurz ist, und die Runde startet dann nicht. Nach
+dem Ergänzen übernimmt der Start den neuen Stand des Quiz.
+
+Grenztest mit 8 simulierten Spielern plus Quizmaster auf einem Rechner,
+ohne echtes Internet: alle Fragearten bis auf Songs durchgespielt,
+Doodle in fünf Runden gleichzeitig ohne verlorene Striche. Die Auswahl
+steht in `maxPlayers` in `app/server/config.js`.

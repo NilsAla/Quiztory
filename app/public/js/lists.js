@@ -68,7 +68,7 @@ export function chainFields(c, k, edit, players = 4) {
 }
 
 export const quickFields = (c, k, edit) => h('div.answers',
-  h('p.answers-title', 'Fragen', h('span.muted', 'Jeder bekommt eine eigene. Es werden nur so viele gespielt, dass alle gleich oft drankommen.')),
+  h('p.answers-title', 'Fragen', h('span.muted', 'Jeder bekommt eine eigene, also mindestens so viele wie Spieler. Gespielt werden nur volle Durchgänge.')),
   rows({
     k: `${k}-quick`, list: c.prompts, limits: LIST_LIMITS.quickfire, badge: (n) => String(n + 1), blank: () => '', edit, add: 'Frage',
     cells: (prompt, n) => [{ long: true, value: prompt, set: (v) => { c.prompts[n] = v; }, placeholder: ['Nenn etwas, das man nicht in die Sauna mitnimmt', 'Was sagt man nie beim ersten Date?', 'Nenn ein Tier, das kein Haustier ist', 'Was findet man in jeder Küche?'][n % 4], 'aria-label': `Frage ${n + 1}` }],
@@ -77,7 +77,7 @@ export const quickFields = (c, k, edit) => h('div.answers',
 export const doodleFields = (c, s, k, edit) => [
   chips({ id: `${k}-draw`, label: 'Zeit zum Zeichnen', options: [[30, '30 Sekunden'], [60, '60 Sekunden']], value: s.drawSeconds, onchange: (v) => { edit(() => { s.drawSeconds = Number(v); }, true)(); } }),
   h('div.answers',
-    h('p.answers-title', 'Wörter', h('span.muted', 'Am besten einfache Dinge. Jeder bekommt eins davon, zufällig gezogen.')),
+    h('p.answers-title', 'Wörter', h('span.muted', 'Am besten einfache Dinge. Jeder bekommt ein eigenes, zufällig gezogen, also mindestens so viele wie Spieler.')),
     rows({
       k: `${k}-doodle`, list: c.doodles, limits: LIST_LIMITS.doodle, badge: (n) => String(n + 1), blank: () => '', edit, add: 'Wort',
       cells: (word, n) => [{ value: word, set: (v) => { c.doodles[n] = v; }, placeholder: ['Elefant', 'Regenschirm', 'Vulkan', 'Achterbahn'][n % 4], 'aria-label': `Wort ${n + 1}` }],

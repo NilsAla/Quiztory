@@ -14,7 +14,7 @@ export const config = {
   dataDir: path.resolve(process.env.DATA_DIR || path.join(root, 'data')),
   publicDir: path.join(root, 'public'),
 
-  maxPlayers: 4,
+  maxPlayers: [4, 8], // Wahl in der Lobby, das Erste gilt am Anfang
   loginDays: 30,
   playerDays: 400, // so lange erkennt der Browser Spieler wieder; länger erlaubt Chrome nicht
   pingMs: 10_000,

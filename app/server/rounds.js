@@ -76,6 +76,16 @@ export function roundService({ store, quizzes, results, config }) {
   const playerByToken = (round, token) =>
     (token && round.players.find((p) => p.tokenHash === hash(token))) || null;
 
+  const limitOf = (round) => round.maxPlayers ?? config.maxPlayers[0]; // ältere Runden haben noch keine Wahl
+
+  /** Was reicht nicht für so viele Spieler? Ein inzwischen nachgebessertes Quiz zählt mit. */
+  function shortage(round, players) {
+    const missing = modes[round.mode].shortages(round.content, players);
+    if (!missing.length) return missing;
+    const quiz = quizzes.playable(round.quizId, round.owner);
+    return quiz ? modes[quiz.mode].shortages(quiz.content, players) : missing;
+  }
+
   function view(round, viewer) {
     const mode = modes[round.mode];
     const ctx = context(round);
@@ -88,7 +98,8 @@ export function roundService({ store, quizzes, results, config }) {
       code: round.code,
       status: round.status,
       paused: round.status === 'running' && !gmOnline(round),
-      maxPlayers: config.maxPlayers,
+      maxPlayers: limitOf(round),
+      ...(viewer.role === 'gm' && round.status === 'lobby' && { sizes: config.maxPlayers, quizId: round.quizId, shortages: shortage(round, limitOf(round)) }),
       players: ctx.players.map((p) => ({ ...p, score: scores[p.id] ?? 0 })),
       leaderboard: round.status === 'finished' ? leaderboard(ctx.players, scores) : null,
       game: round.status === 'running' ? mode.view(round.game, round.content, ctx, viewer) : null,
@@ -172,6 +183,12 @@ export function roundService({ store, quizzes, results, config }) {
     };
   }
 
+  /** Neuester Stand des Quiz. Gelöscht oder wieder privat: Dann bleibt der, mit dem die Runde angelegt wurde. */
+  function refresh(round) {
+    const quiz = quizzes.playable(round.quizId, round.owner);
+    if (quiz) Object.assign(round, { title: quiz.title, mode: quiz.mode, content: quiz.content });
+  }
+
   function begin(round) {
     round.game = modes[round.mode].start(round.content, context(round));
     round.status = 'running';
@@ -181,7 +198,19 @@ export function roundService({ store, quizzes, results, config }) {
     if (conn.role === 'gm' && action.type === 'start') {
       if (round.status !== 'lobby') throw new UserError('Die Runde läuft schon.');
       if (!round.players.length) throw new UserError('Es ist noch niemand beigetreten.');
+      const players = round.players.length;
+      const missing = shortage(round, players);
+      if (missing.length) throw new UserError(`${missing[0]} Ihr seid ${players}. Ergänze das Quiz und starte dann noch mal.`);
+      if (modes[round.mode].shortages(round.content, players).length) refresh(round); // wurde gerade ergänzt
       begin(round);
+      changed(round);
+      return true;
+    }
+    if (conn.role === 'gm' && action.type === 'size') {
+      if (round.status !== 'lobby') throw new UserError('Das geht nur in der Lobby.');
+      if (!config.maxPlayers.includes(action.max)) throw new UserError('Diese Größe gibt es nicht.');
+      if (round.players.length > action.max) throw new UserError(`Es sind schon ${round.players.length} Spieler da.`);
+      round.maxPlayers = action.max;
       changed(round);
       return true;
     }
@@ -220,9 +249,7 @@ export function roundService({ store, quizzes, results, config }) {
     /** Zurück in die Lobby mit denselben Spielern und dem aktuellen Stand des Quiz. */
     restart(id, owner) {
       const round = own(id, owner);
-      // Gelöscht oder wieder privat: Dann bleibt der Stand, mit dem die Runde angelegt wurde.
-      const quiz = quizzes.playable(round.quizId, owner);
-      if (quiz) Object.assign(round, { title: quiz.title, mode: quiz.mode, content: quiz.content });
+      refresh(round);
       round.status = 'lobby';
       round.game = null;
       note(round, 'Quizmaster', 'neu gestartet');
@@ -268,7 +295,7 @@ export function roundService({ store, quizzes, results, config }) {
         existing.device ??= device; // der Platz gehört weiter dem Browser, der ihn begonnen hat
       } else {
         if (round.status !== 'lobby') throw new UserError('Die Runde läuft schon. Warst du dabei? Dann nimm genau deinen Namen von vorhin.');
-        if (round.players.length >= config.maxPlayers) throw new UserError('Die Runde ist voll.');
+        if (round.players.length >= limitOf(round)) throw new UserError('Die Runde ist voll.');
         round.players.push({ id: randomUUID(), name, tokenHash: hash(token), device });
       }
       changed(round);
