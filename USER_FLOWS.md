@@ -38,7 +38,7 @@ Nein, die Runde nutzt eine Kopie [Annahme].
 ## 6. Beitritt als Gast
 
 1. Gast gibt den Code ein oder öffnet Link bzw. QR-Code.
-2. Gast wählt einen Namen.
+2. Gast wählt einen Namen. Der letzte ist schon eingetragen (D053).
 3. Gast erhält ein Token im Cookie und landet in der Lobby.
 (Doppelte Namen sind nicht erlaubt [Annahme].)
 

@@ -1,4 +1,5 @@
 // HTTP-Routen, statische Dateien und WebSocket. Startet selbst nichts.
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import { UserError } from './errors.js';
 import { limiter } from './limiter.js';
 import { mediaStore } from './media.js';
 import { quizService } from './quizzes.js';
+import { resultService } from './results.js';
 import { roundService } from './rounds.js';
 import { songStore } from './songs.js';
 import { collection } from './storage.js';
@@ -21,6 +23,7 @@ const PAGES = [
   [/^\/quiz\/[\w-]+$/, 'editor.html'],
   [/^\/ki$/, 'ai.html'],
   [/^\/einstellungen$/, 'settings.html'],
+  [/^\/rangliste$/, 'ranking.html'],
   [/^\/leiten\/[\w-]+$/, 'host.html'],
   [/^\/r\/[^/]+$/, 'play.html'],
 ];
@@ -37,7 +40,8 @@ export function createApp(config) {
   const songs = songStore(config.dataDir, { maxBytes: config.songLimit });
   const folders = ['quizzes', 'rounds'].map((f) => path.join(config.dataDir, f));
   const quizzes = quizService(collection(folders[0]), { media, songs });
-  const rounds = roundService({ store: collection(folders[1]), quizzes, config });
+  const results = resultService(collection(path.join(config.dataDir, 'results')));
+  const rounds = roundService({ store: collection(folders[1]), quizzes, results, config });
   const generator = generatorService({ config: config.ai, users, quizzes, media });
   const cleanup = () => {
     for (const store of [media, songs]) {
@@ -68,7 +72,7 @@ export function createApp(config) {
 
   function setCookie(req, res, name, value, days) {
     const secure = isHttps(req) ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86_400}${secure}`);
+    res.appendHeader('Set-Cookie', `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86_400}${secure}`);
   }
 
   function sameOrigin(req) {
@@ -100,6 +104,26 @@ export function createApp(config) {
   }
   const playerCookie = (req, round) => cookies(req).get(`p_${round.id}`);
 
+  // Wiedererkennen von Spielern: eine zufällige Kennung und der letzte Name, sonst nichts.
+  // Auf dem Server liegt nur der Hash der Kennung. Rechte gibt sie keine.
+  const device = (token) => ({ token, id: createHash('sha256').update(token).digest('hex') });
+  const newDevice = () => device(randomBytes(24).toString('base64url'));
+  function deviceOf(req) {
+    const token = cookies(req).get('player');
+    return /^[\w-]{32}$/.test(token ?? '') ? device(token) : null;
+  }
+  function rememberPlayer(req, res, name, { token }) {
+    setCookie(req, res, 'player', token, config.playerDays);
+    setCookie(req, res, 'player_name', encodeURIComponent(name), config.playerDays);
+  }
+  function lastName(req) {
+    try {
+      return decodeURIComponent(cookies(req).get('player_name') ?? '').slice(0, 20);
+    } catch {
+      return '';
+    }
+  }
+
   /** Wer lädt hier Medien einer Runde? Quizmaster mit ?gm, sonst Mitspieler. */
   function viewerOf(req, round) {
     if (new URL(req.url, 'http://x').searchParams.has('gm') && currentUser(req) === round.owner) return { role: 'gm' };
@@ -130,7 +154,15 @@ export function createApp(config) {
 
   // ---------- API: [Methode, Pfad, Funktion]. Der Rückgabewert wird als JSON gesendet.
   const routes = [
-    ['GET', /^\/api\/me$/, (req) => ({ user: currentUser(req) })],
+    ['GET', /^\/api\/me$/, (req) => {
+      const user = currentUser(req);
+      return { user, player: lastName(req), ranking: Boolean(user) || results.knows(deviceOf(req)?.id) };
+    }],
+    ['GET', /^\/api\/ranking$/, (req) => {
+      const me = deviceOf(req)?.id;
+      if (!currentUser(req) && !results.knows(me)) throw new UserError('Die siehst du, sobald du eine Runde zu Ende gespielt hast.', 403);
+      return results.ranking(me);
+    }],
     ['POST', /^\/api\/login$/, async (req, res) => {
       const { name, password } = await body(req);
       const ip = clientIp(req);
@@ -213,13 +245,22 @@ export function createApp(config) {
 
     ['GET', /^\/api\/join\/([^/]+)$/, (req, res, code) => {
       const round = findRound(req, code);
-      return { code: round.code, title: round.title, status: round.status, joined: Boolean(rounds.playerByToken(round, playerCookie(req, round))) };
+      const player = rounds.playerByToken(round, playerCookie(req, round));
+      if (player && !player.device) {
+        const known = deviceOf(req) ?? newDevice();
+        rounds.remember(round, player, known.id);
+        rememberPlayer(req, res, player.name, known);
+      }
+      return { code: round.code, title: round.title, status: round.status, joined: Boolean(player), name: lastName(req) };
     }],
     ['POST', /^\/api\/join\/([^/]+)$/, async (req, res, code) => {
       const round = findRound(req, code);
       const { name } = await body(req);
       if (!rounds.playerByToken(round, playerCookie(req, round))) {
-        setCookie(req, res, `p_${round.id}`, rounds.join(round, name), config.loginDays);
+        const known = deviceOf(req) ?? newDevice();
+        const joined = rounds.join(round, name, known.id);
+        setCookie(req, res, `p_${round.id}`, joined.token, config.loginDays);
+        rememberPlayer(req, res, joined.name, known);
       }
       return { code: round.code };
     }],

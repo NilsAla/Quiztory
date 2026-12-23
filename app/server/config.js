@@ -16,6 +16,7 @@ export const config = {
 
   maxPlayers: 4,
   loginDays: 30,
+  playerDays: 400, // so lange erkennt der Browser Spieler wieder; länger erlaubt Chrome nicht
   pingMs: 10_000,
   bodyLimit: 512 * 1024,
   imageLimit: 12 * 1024 * 1024,

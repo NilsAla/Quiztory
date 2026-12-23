@@ -117,8 +117,10 @@ Spielwerte wie Spielerzahl und Buzzer-Zeit stehen in `server/config.js`.
 ## Daten
 
 Im Datenordner liegen `users.json` (Passwörter nur als Hash,
-Gemini-Schlüssel verschlüsselt), `secret`, `quizzes/`, `rounds/`, `images/`
-und `songs/`. Für ein Backup reicht eine Kopie des ganzen Ordners. Ohne
+Gemini-Schlüssel verschlüsselt), `secret`, `quizzes/`, `rounds/`, `results/`,
+`images/` und `songs/`. In `results/` liegt je beendeter Runde eine Datei mit
+Namen und Punkten für die Gesamtrangliste. Löscht man eine, zählt die Runde
+nicht mehr. Für ein Backup reicht eine Kopie des ganzen Ordners. Ohne
 `secret` müssen Gemini-Schlüssel neu eingetragen werden. Der Ordner gehört
 nicht ins Git-Repo. Es darf nur ein Serverprozess gleichzeitig laufen.
 
@@ -127,6 +129,7 @@ nicht ins Git-Repo. Es darf nur ein Serverprozess gleichzeitig laufen.
 - `server/app.js`: Routen, Login-Prüfung, WebSocket
 - `server/rounds.js`: Lobby, Verbindungen, Speichern, Timer; kennt keine
   Spielregeln
+- `server/results.js`: Ergebnisse und Gesamtrangliste
 - `server/modes/index.js`: Register der Spielmodi samt Schnittstelle
 - `server/modes/quiz/`: Quiz-Modus, je Antwortart eine Datei in `inputs/`,
   Aufdecken in `reveal.js`

@@ -1,8 +1,9 @@
 import { api, busy, h, mount } from './common.js';
+import { icon } from './icons.js';
 import { header } from './ui.js';
 
 const app = document.getElementById('app');
-const { user } = await api('GET', '/api/me').catch(() => ({ user: null }));
+const { user, player, ranking } = await api('GET', '/api/me').catch(() => ({ user: null }));
 
 const code = h('input', { id: 'code', placeholder: 'tiger-pizza', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, enterKeyHint: 'go', required: true, maxLength: 60, 'aria-label': 'Code vom Quizmaster' });
 
@@ -10,7 +11,7 @@ mount(app,
   header({ home: '/', actions: [user && h('a.btn.small', { href: '/quizze' }, 'Deine Quizze')] }),
   h('div.hero',
     h('div.hero-buzzer', { 'aria-hidden': 'true' }),
-    h('h1', 'Spiel mit!'),
+    h('h1', player ? `Spiel mit, ${player}!` : 'Spiel mit!'),
     h('p.muted', 'Gib den Code ein, den du vom Quizmaster bekommen hast.')),
   h('section.card',
     h('form', {
@@ -21,6 +22,7 @@ mount(app,
     },
     code,
     h('button.btn.primary.big', 'Mitspielen'))),
+  ranking && h('a.btn', { href: '/rangliste' }, icon('trophy'), 'Gesamtrangliste'),
   !user && h('details.login',
     h('summary', 'Als Quizmaster anmelden'),
     h('form.card', {

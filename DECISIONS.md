@@ -308,3 +308,10 @@ Pro Quiz einstellbar, normalerweise aus. Löschen kann nur der Besitzer.
 ## D052 – Eigener Button für die Rangliste (23.12.2026)
 Spieler haben während der ganzen Runde einen beschrifteten Button
 "Rangliste" oben rechts. Die eigenen Punkte stehen immer oben links.
+
+## D053 – Spieler wiedererkennen und Gesamtrangliste (23.12.2026)
+Ein Cookie erkennt Spieler im selben Browser wieder. Der letzte Name ist
+beim nächsten Quiz schon eingetragen. Ergebnisse beendeter Runden werden
+gespeichert und ergeben eine Gesamtrangliste über alle Runden. Spieler
+brauchen weiter keinen Account (D014) und bekommen keine Rechte.
+Ergänzt D015: Gäste bleiben jetzt über eine Runde hinaus bekannt.

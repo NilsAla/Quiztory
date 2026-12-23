@@ -112,6 +112,8 @@ auf die Lösungen.
 - Sichere Authentifizierung für vom Admin angelegte Accounts
 - Gast-Token im Cookie: nur für Wiederbeitritt, keine Rechte
   über die Sitzung hinaus
+- Spieler-Kennung im Cookie: nur für die Gesamtrangliste, keine Rechte;
+  auf dem Server liegt nur ihr Hash
 - Schutz vor manipulierten Ergebnissen
 - Sichere Verarbeitung von Uploads (ab Kachelwand)
 - Missbrauchsschutz für Gästenamen

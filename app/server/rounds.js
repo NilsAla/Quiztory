@@ -7,7 +7,7 @@ import { newCode, normalizeCode } from './codes.js';
 
 const hash = (token) => createHash('sha256').update(token).digest('hex');
 
-export function roundService({ store, quizzes, config }) {
+export function roundService({ store, quizzes, results, config }) {
   const rounds = new Map();      // id -> gespeicherter Zustand
   const connections = new Map(); // id -> Set<{ role, playerId, send, close }>
   const timers = new Map();
@@ -181,8 +181,8 @@ export function roundService({ store, quizzes, config }) {
       return round.status === 'running' ? modes[round.mode].song?.(round.game, round.content, viewer, index, count) ?? null : null;
     },
 
-    /** Beitreten oder mit demselben Namen zurückkehren. Gibt das neue Token zurück. */
-    join(round, rawName) {
+    /** Beitreten oder mit demselben Namen zurückkehren. Gibt das neue Token und den Namen zurück. */
+    join(round, rawName, device) {
       const name = String(rawName ?? '').replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim();
       if (!name) throw new UserError('Gib deinen Namen ein.');
       if (name.length > 20) throw new UserError('Der Name ist zu lang (höchstens 20 Zeichen).');
@@ -194,13 +194,21 @@ export function roundService({ store, quizzes, config }) {
           throw new UserError('Diesen Namen hat schon jemand.');
         }
         existing.tokenHash = hash(token);
+        existing.device ??= device; // der Platz gehört weiter dem Browser, der ihn begonnen hat
       } else {
         if (round.status !== 'lobby') throw new UserError('Die Runde läuft schon. Warst du dabei? Dann nimm genau deinen Namen von vorhin.');
         if (round.players.length >= config.maxPlayers) throw new UserError('Die Runde ist voll.');
-        round.players.push({ id: randomUUID(), name, tokenHash: hash(token) });
+        round.players.push({ id: randomUUID(), name, tokenHash: hash(token), device });
       }
       changed(round);
-      return token;
+      return { token, name: existing?.name ?? name };
+    },
+
+    /** Für Runden, die schon liefen, bevor es die Gesamtrangliste gab. */
+    remember(round, player, device) {
+      if (player.device) return;
+      player.device = device;
+      changed(round);
     },
 
     connect(round, conn) {
@@ -226,7 +234,14 @@ export function roundService({ store, quizzes, config }) {
         if (!midAnswer) throw new UserError('Pause: Der Quizmaster ist gerade weg.');
       }
       mode.act(round.game, round.content, context(round), conn, action);
-      if (round.game.over) round.status = 'finished';
+      if (round.game.over) {
+        round.status = 'finished';
+        try {
+          results.record(round);
+        } catch (err) {
+          console.error(`Ergebnis von ${round.code} konnte nicht gespeichert werden: ${err.message}`);
+        }
+      }
       changed(round);
     },
 

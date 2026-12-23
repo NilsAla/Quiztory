@@ -125,6 +125,51 @@ test('Ganzer Ablauf mit Buzzer, Timer, Reihum und Gleichstand', async (t) => {
   assert.deepEqual(a.state.leaderboard.map((r) => [r.score, r.rank]), [[100, 1], [100, 1]]);
 });
 
+test('Gesamtrangliste: erkennt Browser wieder, zählt Runden zusammen, verrät keine Kennungen', async (t) => {
+  const ctx = await setup(t);
+  const { gm, quiz, code } = await hostRound(ctx, [question('all')]);
+  const anna = browser(ctx); const ben = browser(ctx); const fremd = browser(ctx);
+  const me = async (b) => (await b.req('GET', '/api/me')).body;
+  const play = async (code, entries) => { // [Browser, Name, Antwort]
+    const host = await gm.socket(code, true);
+    const sockets = [];
+    for (const [b, name] of entries) {
+      assert.equal((await b.req('POST', `/api/join/${code}`, { name })).status, 200);
+      sockets.push(await b.socket(code));
+    }
+    host.send('start'); await host.until((s) => s.state.status === 'running');
+    host.send('open', { index: 0 }); await host.until((s) => s.state.game.phase === 'question');
+    entries.forEach(([, , value], i) => sockets[i].send('answer', { value }));
+    await host.until((s) => s.state.game.answers.length === entries.length);
+    host.send('close'); await host.until((s) => s.state.game.phase === 'reveal');
+    host.send('next', { index: 0 }); await host.until((s) => s.state.status === 'finished');
+    for (const s of [host, ...sockets]) { assert.ok(!s.raw.includes('device')); s.close(); }
+  };
+  const again = async () => (await gm.req('POST', '/api/rounds', { quizId: quiz.id })).body.code;
+
+  assert.deepEqual(await me(anna), { user: null, player: '', ranking: false });
+  await play(await again(), [[anna, 'Anna', 1]]); // allein zählt nicht
+  assert.deepEqual((await gm.req('GET', '/api/ranking')).body, []);
+  assert.equal((await anna.req('GET', '/api/ranking')).status, 403);
+
+  await play(code, [[anna, 'Änna Größe', 1], [ben, 'Ben', 0]]);
+  assert.deepEqual(await me(anna), { user: null, player: 'Änna Größe', ranking: true });
+  const next = await again();
+  assert.equal((await anna.req('GET', `/api/join/${next}`)).body.name, 'Änna Größe');
+  await play(next, [[anna, 'änna größe', 1], [ben, 'Ben', 1]]);
+  await play(await again(), [[anna, 'Cem', 0], [fremd, 'Ben', 1]]); // geteiltes Handy, gleicher Name woanders
+
+  const round = (await gm.req('GET', '/api/rounds')).body.find((r) => r.code === code);
+  await gm.req('DELETE', `/api/rounds/${round.id}`); // Ergebnisse bleiben
+  await ctx.app.close(); await ctx.boot();
+  const res = await anna.req('GET', '/api/ranking');
+  assert.deepEqual(res.body.map((r) => [r.rank, r.name, r.score, r.wins, r.rounds, r.me]), [
+    [1, 'änna größe', 200, 2, 2, true], [2, 'Ben', 100, 1, 2, false], [2, 'Ben', 100, 1, 1, false], [4, 'Cem', 0, 0, 1, true],
+  ]);
+  assert.ok(!String(res.buffer).includes('device'));
+  assert.equal((await browser(ctx).req('GET', '/api/ranking')).status, 403);
+});
+
 test('Runde überlebt einen Serverneustart, Spieler kehren zurück', async (t) => {
   const ctx = await setup(t);
   const { gm, code } = await hostRound(ctx, [question('all'), question('all')]);

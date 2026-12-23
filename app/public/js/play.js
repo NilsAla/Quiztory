@@ -148,7 +148,8 @@ function draw(s) {
     return;
   }
   if (s.status === 'finished') {
-    mount(app, header(), h('section.card.result', leaderboard(s.leaderboard, s.me)));
+    mount(app, header(), h('section.card.result', leaderboard(s.leaderboard, s.me),
+      s.players.length > 1 && h('div.actions', h('a.btn', { href: '/rangliste' }, icon('trophy'), 'Gesamtrangliste'))));
     return;
   }
   const g = s.game;
@@ -184,8 +185,9 @@ function joinForm(info) {
       h('div.head', h('p.muted', 'Du spielst mit bei'), h('h1', info.title)),
       h('form.stack', { onsubmit: busy(async (e) => { await api('POST', `/api/join/${encodeURIComponent(code)}`, { name: new FormData(e.target).get('name') }); start(); }) },
         h('div.field', h('label', { for: 'name' }, 'Wie heißt du?'),
-          h('input', { id: 'name', name: 'name', maxLength: 20, autocomplete: 'nickname', enterKeyHint: 'go', required: true }),
+          h('input', { id: 'name', name: 'name', maxLength: 20, autocomplete: 'nickname', enterKeyHint: 'go', required: true, value: info.name }),
           info.status !== 'lobby' && h('p.hint', 'Die Runde läuft schon. Warst du dabei? Dann nimm genau deinen Namen von vorhin.')),
+        h('p.hint', 'Dein Name und deine Punkte werden für die Gesamtrangliste gespeichert. Ein Cookie erkennt dich beim nächsten Mal wieder.'),
         h('button.btn.primary.big', 'Mitspielen'))));
 }
 

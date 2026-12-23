@@ -506,6 +506,9 @@ p.answers-title { margin: 0; }
 .leaderboard .rank { min-width: 1.4em; font-weight: 800; }
 .leaderboard .name { flex: 1; min-width: 0; }
 .leaderboard .me .name::after { content: " (du)"; font-weight: 500; }
+
+.leaderboard .person { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.leaderboard .stats { font-size: .88rem; font-weight: 500; opacity: .8; }
 .leaderboard .score { font-variant-numeric: tabular-nums; font-weight: 800; }
 
 /* Hinweise */
@@ -522,4 +525,10 @@ p.answers-title { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition: none !important; animation: none !important; }
   .busy .bar { width: 100%; opacity: .6; }
+}
+.logo-word { white-space: nowrap; }
+.index main > .btn { display: flex; width: fit-content; margin: 4px auto 8px; }
+@media (max-width: 360px) {
+  .top:has(.top-actions > .btn) .logo-word { display: none; }
+  .top .logo { min-width: 44px; }
 }

@@ -133,6 +133,15 @@ Bilder und mündliche Antworten (v2):
 - [x] Bilder liegen als Dateien im Datenordner
 - [ ] Unterstützte Sprachen (nur Deutsch?)?
 - [ ] DSGVO, Impressum, Datenschutz bei Gästenamen und Sitzungsdaten?
+      Seit D053 bleiben Name und Punkte dauerhaft gespeichert. Es gibt
+      einen Hinweis beim Beitritt, aber noch kein Löschen in der Oberfläche.
+- [ ] [Annahme] Gesamtrangliste (D053): Sortiert wird nach Punkten, Siege und
+      Runden stehen dabei. Es zählen nur Runden bis zum Ende mit mindestens
+      zwei Spielern, ab dem Einbau.
+- [ ] [Annahme] Eine Person ist ein Browser plus Name. Ein anderes Handy
+      oder ein anderer Name ergibt einen neuen Eintrag.
+- [ ] [Annahme] Die Gesamtrangliste sehen nur Gamemaster und wer selbst
+      schon eine Runde zu Ende gespielt hat.
 
 ## I. Design und Bedienung
 
