@@ -28,9 +28,15 @@ dem Server:
 | `npm run user -- add <name>` | Account anlegen |
 | `npm run user -- password <name>` | Neues Passwort, meldet überall ab |
 | `npm run user -- admin <name>` | Zum Admin machen |
+| `npm run user -- mfa-off <name>` | Zwei-Faktor-Anmeldung ausschalten, wenn Handy und Ersatzcodes weg sind |
 | `npm run user -- remove <name>` | Account löschen, Quizze bleiben liegen |
 
 Änderungen gelten sofort, ohne Neustart.
+
+Die Verwaltung öffnet sich für Admins erst, wenn sie unter `/einstellungen`
+eine Zwei-Faktor-Anmeldung eingerichtet haben (TOTP, jede Authenticator-App).
+Danach fragt jeder Login zusätzlich nach einem Code. Dafür muss die Uhr des
+Servers stimmen, eine halbe Minute Abweichung ist erlaubt.
 
 ## Auf dem vServer
 
@@ -122,12 +128,13 @@ Spielwerte wie Spielerzahl und Buzzer-Zeit stehen in `server/config.js`.
 ## Daten
 
 Im Datenordner liegen `users.json` (Passwörter nur als Hash,
-Gemini-Schlüssel verschlüsselt), `secret`, `quizzes/`, `rounds/`, `results/`,
+Gemini- und Zwei-Faktor-Schlüssel verschlüsselt), `secret`, `quizzes/`, `rounds/`, `results/`,
 `images/` und `songs/`. In `results/` liegt je beendeter Runde eine Datei mit
 Namen und Punkten für die Gesamtrangliste. Löscht man eine, zählt die Runde
 nicht mehr. In `players.json` steht, welche Spieler ein Admin umbenannt oder
 zusammengelegt hat. Für ein Backup reicht eine Kopie des ganzen Ordners. Ohne
-`secret` müssen Gemini-Schlüssel neu eingetragen werden. Der Ordner gehört
+`secret` müssen Gemini-Schlüssel neu eingetragen und die Zwei-Faktor-Anmeldung
+mit `mfa-off` zurückgesetzt werden. Der Ordner gehört
 nicht ins Git-Repo. Es darf nur ein Serverprozess gleichzeitig laufen.
 
 ## Logo und Schrift
@@ -142,6 +149,7 @@ Das Original ist `public/logo.jpg`. Daraus freigestellt sind `logo-hero.webp`
 - `server/app.js`: Routen, Login-Prüfung, WebSocket
 - `server/rounds.js`: Lobby, Verbindungen, Speichern, Timer; kennt keine
   Spielregeln
+- `server/totp.js`: Codes der Zwei-Faktor-Anmeldung
 - `server/results.js`: Ergebnisse, Gesamtrangliste und Spielerverwaltung
 - `server/modes/index.js`: Register der Spielmodi samt Schnittstelle
 - `server/modes/quiz/`: Quiz-Modus, je Antwortart eine Datei in `inputs/`,

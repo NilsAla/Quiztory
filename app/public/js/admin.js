@@ -36,7 +36,7 @@ const showPassword = (title, { name, password }) => dialog(title, (close) => [
 const accountRow = (u) => h('li.row',
   h('div.row-main',
     h('p.row-name', u.name, u.me && h('span.muted', ' (du)')),
-    h('p.meta', h('span.tag', { class: u.admin ? '' : 'idle' }, u.admin ? 'Admin' : 'Gamemaster'), h('span', plural(u.quizzes, 'Quiz', 'Quizze')))),
+    h('p.meta', h('span.tag', { class: u.admin ? '' : 'idle' }, u.admin ? 'Admin' : 'Gamemaster'), h('span', plural(u.quizzes, 'Quiz', 'Quizze')), u.admin && !u.mfa && h('span', 'Zwei-Faktor fehlt noch'))),
   !u.me && menu(`user-${u.name}`, `Mehr zu ${u.name}`, [
     {
       label: u.admin ? 'Admin-Rechte entziehen' : 'Zum Admin machen', icon: 'key',
@@ -147,7 +147,12 @@ async function load() {
   draw();
 }
 
-load().catch((err) => {
+load().catch(async (err) => {
   if (err.status === 401) { location.href = '/'; return; }
+  const me = await api('GET', '/api/me').catch(() => ({}));
+  if (me.admin && !me.mfa) {
+    mount(app, header({ home: '/quizze' }), notice('Erst absichern', 'Hier verwaltest du alle Accounts. Deshalb brauchst du als Admin eine Zwei-Faktor-Anmeldung. Das dauert eine Minute.', '/einstellungen#zwei-faktor', 'Jetzt einrichten'));
+    return;
+  }
   mount(app, header({ home: '/quizze' }), notice('Verwaltung', err.message, '/quizze', 'Zu deinen Quizzen'));
 });

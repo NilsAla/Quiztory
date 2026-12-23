@@ -12,6 +12,7 @@ import { createApp } from '../server/app.js';
 import { cutMp3, parseMp3 } from '../server/mp3.js';
 import { resultService } from '../server/results.js';
 import { leaderboard } from '../server/rounds.js';
+import { codeAt, matchStep, stepAt } from '../server/totp.js';
 
 const secret = (n) => `test-${n}-passwort`;
 const question = (input, extra = {}) => ({
@@ -32,6 +33,14 @@ async function setup(t, extra = {}) {
   await ctx.app.users.setPassword('eva', secret('eva'));
   t.after(async () => { await ctx.app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
   return ctx;
+}
+
+/** Richtet für einen angemeldeten Admin die Zwei-Faktor-Anmeldung ein. */
+async function enroll(b, password, code) {
+  const { secret } = (await b.req('POST', '/api/mfa/setup', { password, code })).body;
+  const done = await b.req('POST', '/api/mfa', { code: codeAt(secret, stepAt()) });
+  assert.equal(done.status, 200);
+  return { secret, recovery: done.body.recovery };
 }
 
 function browser(ctx) {
@@ -148,13 +157,13 @@ test('Gesamtrangliste: erkennt Browser wieder, zählt Runden zusammen, verrät k
   };
   const again = async () => (await gm.req('POST', '/api/rounds', { quizId: quiz.id })).body.code;
 
-  assert.deepEqual(await me(anna), { user: null, admin: false, player: '', ranking: false });
+  assert.deepEqual(await me(anna), { user: null, admin: false, mfa: false, player: '', ranking: false });
   await play(await again(), [[anna, 'Anna', 1]]); // allein zählt nicht
   assert.deepEqual((await gm.req('GET', '/api/ranking')).body, []);
   assert.equal((await anna.req('GET', '/api/ranking')).status, 403);
 
   await play(code, [[anna, 'Änna Größe', 1], [ben, 'Ben', 0]]);
-  assert.deepEqual(await me(anna), { user: null, admin: false, player: 'Änna Größe', ranking: true });
+  assert.deepEqual(await me(anna), { user: null, admin: false, mfa: false, player: 'Änna Größe', ranking: true });
   const next = await again();
   assert.equal((await anna.req('GET', `/api/join/${next}`)).body.name, 'Änna Größe');
   await play(next, [[anna, 'änna größe', 1], [ben, 'Ben', 1]]);
@@ -178,6 +187,8 @@ test('Verwaltung: nur Admins, Accounts anlegen, Rechte ändern, löschen', async
   const login = async (b, name, password) => (await b.req('POST', '/api/login', { name, password })).status;
   await login(eva, 'eva', secret('eva'));
   assert.equal((await nils.req('GET', '/api/me')).body.admin, true); // der erste Account
+  assert.match((await nils.req('GET', '/api/admin')).body.error, /Zwei-Faktor/); // erst einrichten
+  await enroll(nils, secret('nils'));
   assert.equal((await eva.req('GET', '/api/me')).body.admin, false);
   const all = [['GET', ''], ['POST', '/users', { name: 'x1' }], ['PUT', '/users/nils', {}], ['POST', '/users/nils/password', {}], ['DELETE', '/users/nils'],
     ['PUT', '/players/abc', {}], ['POST', '/players/abc/merge', {}], ['POST', '/players/abc/split', {}], ['DELETE', '/players/abc']];
@@ -222,6 +233,77 @@ test('Verwaltung: nur Admins, Accounts anlegen, Rechte ändern, löschen', async
   assert.equal(await login(tom, 'tom', reset.password), 401);
   assert.equal((await nils.req('GET', `/api/quizzes/${quiz.id}`)).body.mine, true);
   assert.ok((await nils.req('GET', '/api/rounds')).body.some((r) => r.code === code));
+});
+
+test('Zwei-Faktor: einrichten, anmelden, Codes gelten einmal, Ersatzcodes, neu einrichten', async (t) => {
+  // Prüfwerte aus RFC 6238 (dort achtstellig, hier die letzten sechs Ziffern)
+  const rfc = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+  for (const [time, code] of [[59, '287082'], [1111111109, '081804'], [1234567890, '005924'], [20000000000, '353130']]) assert.equal(codeAt(rfc, stepAt(time * 1000)), code);
+  assert.equal(matchStep(rfc, '287082', 0, 59_000), 1);
+  assert.equal(matchStep(rfc, '287082', 0, 89_000), 1); // eine halbe Minute zu spät geht noch
+  assert.equal(matchStep(rfc, '287082', 0, 120_000), null);
+  assert.equal(matchStep(rfc, '287082', 1, 59_000), null); // schon benutzt
+
+  const ctx = await setup(t);
+  const nils = browser(ctx); const old = browser(ctx); const eva = browser(ctx); const fresh = browser(ctx);
+  const login = (b, code, name = 'nils') => b.req('POST', '/api/login', { name, password: secret(name), code });
+  const user = async (b) => (await b.req('GET', '/api/me')).body.user;
+  await login(nils); await login(old); await login(eva, undefined, 'eva');
+  assert.equal((await eva.req('POST', '/api/mfa/setup', { password: secret('eva') })).status, 403);
+  assert.equal((await browser(ctx).req('POST', '/api/mfa/setup', {})).status, 401);
+  assert.equal((await nils.req('POST', '/api/mfa', { code: '123456' })).status, 400); // nichts angefangen
+  assert.equal((await nils.req('POST', '/api/mfa/setup', { password: 'falsch' })).status, 400);
+
+  // Ohne richtigen Code wird nichts eingeschaltet
+  const begun = (await nils.req('POST', '/api/mfa/setup', { password: secret('nils') })).body;
+  assert.match(begun.url, /^otpauth:\/\/totp\/Quiztory:nils\?secret=[A-Z2-7]{32}&/); assert.match(begun.qr, /^data:image\/png/);
+  const wrong = ['000000', '111111', '222222', '333333'].find((c) => matchStep(begun.secret, c) === null);
+  assert.equal((await nils.req('POST', '/api/mfa', { code: wrong })).status, 400);
+  assert.equal((await nils.req('GET', '/api/me')).body.mfa, false);
+
+  const { secret: key, recovery } = await enroll(nils, secret('nils'));
+  assert.equal(recovery.length, 8);
+  assert.equal((await nils.req('GET', '/api/admin')).body.users.find((u) => u.me).mfa, true);
+  assert.equal(await user(old), null); // andere Geräte sind abgemeldet
+  assert.equal(await user(eva), 'eva');
+  const file = fs.readFileSync(path.join(ctx.dataDir, 'users.json'), 'utf8');
+  for (const s of [key, ...recovery]) assert.ok(!file.includes(s));
+
+  // Passwort allein reicht nicht, ein benutzter Code auch nicht
+  const half = await login(fresh);
+  assert.deepEqual([half.status, half.body], [200, { mfa: true }]);
+  assert.equal(await user(fresh), null);
+  assert.equal((await login(fresh, codeAt(key, stepAt() - 1))).status, 401);
+  assert.equal((await fresh.req('POST', '/api/login', { name: 'nils', password: 'falsch', code: recovery[0] })).status, 401);
+  assert.equal((await login(fresh, codeAt(key, stepAt() + 1))).status, 200);
+  assert.equal(await user(fresh), 'nils');
+  assert.equal((await login(browser(ctx), codeAt(key, stepAt() + 1))).status, 401);
+  assert.equal((await login(browser(ctx), ` ${recovery[0].toUpperCase()} `)).status, 200);
+  assert.equal((await login(browser(ctx), recovery[0])).status, 401);
+
+  // Neues Handy: braucht Passwort und Code, danach gilt nur noch das neue
+  assert.equal((await nils.req('POST', '/api/mfa/setup', { password: secret('nils') })).status, 400);
+  const next = await enroll(nils, secret('nils'), recovery[1]);
+  assert.equal((await login(browser(ctx), recovery[2])).status, 401);
+  assert.equal((await login(browser(ctx), next.recovery[0])).status, 200);
+  await ctx.app.close(); await ctx.boot();
+  assert.equal(await user(nils), 'nils');
+
+  // Notausgang auf dem Server
+  assert.equal(ctx.app.users.disableMfa('nils'), true);
+  assert.equal((await login(fresh)).body.user, 'nils');
+  assert.equal((await fresh.req('GET', '/api/admin')).status, 403);
+});
+
+test('Zwei-Faktor: Codes raten wird je Account gebremst', async (t) => {
+  const ctx = await setup(t);
+  const nils = browser(ctx);
+  await nils.req('POST', '/api/login', { name: 'nils', password: secret('nils') });
+  const { recovery } = await enroll(nils, secret('nils'));
+  const guess = (code) => browser(ctx).req('POST', '/api/login', { name: 'nils', password: secret('nils'), code });
+  for (let i = 0; i < 10; i++) assert.equal((await guess('falsch')).status, 401);
+  assert.equal((await guess(recovery[0])).status, 429);
+  assert.equal((await nils.req('GET', '/api/admin')).status, 200); // wer angemeldet ist, bleibt es
 });
 
 test('Verwaltung: ohne Rollen von früher wird der erste Account Admin', async (t) => {

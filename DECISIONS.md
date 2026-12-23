@@ -338,3 +338,14 @@ auf dem eigenen Server, es wird nichts von Google nachgeladen.
 Die eigenen Punkte stehen in einem Kasten "Deine Punkte" rechts oben
 neben der Rangliste, damit sie nicht wie der Wert der Frage wirken.
 Ersetzt den Platz oben links aus D052.
+
+## D059 – Zwei-Faktor-Anmeldung für Admins (23.12.2026)
+Admin-Accounts werden zusätzlich mit einem Code aus einer
+Authenticator-App (TOTP) geschützt.
+
+Umsetzung, noch nicht einzeln bestätigt:
+- Pflicht für die Verwaltung, nicht für den Rest. Ohne Einrichtung kann ein
+  Admin weiter Quizze bauen und leiten.
+- Acht Ersatzcodes, jeder gilt einmal. Als letzter Ausweg `mfa-off` auf dem
+  Server.
+- Andere Admins können sie im Web nicht zurücksetzen.

@@ -5,11 +5,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { readJson, writeJson } from './storage.js';
+import { matchStep } from './totp.js';
 
 const scrypt = promisify(crypto.scrypt);
 export const USERNAME = /^[a-z0-9_-]{2,30}$/;
 
 export const MIN_PASSWORD = 8;
+const RECOVERY_CODES = 8;
 
 /** Startpasswort zum Weitergeben, ohne Zeichen, die man leicht verwechselt. */
 export function randomPassword() {
@@ -33,9 +35,9 @@ export function userStore(dataDir) {
   const store = (map) => writeJson(file, Object.fromEntries(map));
   const secret = loadSecret(path.join(dataDir, 'secret'));
 
-  // Der Passwort-Hash steckt in der Signatur: Ein neues Passwort meldet überall ab.
+  // Passwort-Hash und zweiter Faktor stecken in der Signatur: Ändert sich eins davon, meldet das überall ab.
   const sign = (name, expires, user) =>
-    crypto.createHmac('sha256', secret).update(`${name}.${expires}.${user.password}`).digest('base64url');
+    crypto.createHmac('sha256', secret).update(`${name}.${expires}.${user.password}${user.mfa ? `.${user.mfa.secret}` : ''}`).digest('base64url');
 
   // Schlüssel zu fremden Diensten liegen verschlüsselt in users.json. Wer nur diese
   // Datei in die Hände bekommt (z. B. aus einem Backup), kann damit nichts anfangen.
@@ -55,6 +57,8 @@ export function userStore(dataDir) {
       return ''; // anderes "secret" als beim Speichern: Der Schlüssel muss neu eingetragen werden
     }
   }
+
+  const recoveryHash = (name, code) => crypto.createHmac('sha256', vault).update(`recovery:${name}:${code}`).digest('hex');
 
   return {
     list: () => [...load().keys()],
@@ -95,6 +99,37 @@ export function userStore(dataDir) {
       const existed = users.delete(name);
       if (existed) store(users);
       return existed;
+    },
+    /** Ist die Zwei-Faktor-Anmeldung eingerichtet? */
+    hasMfa: (name) => Boolean(load().get(name)?.mfa),
+    /** Schaltet sie ein und gibt die Ersatzcodes zurück. Gespeichert werden davon nur Hashes. */
+    enableMfa(name, totpSecret, step) {
+      const users = load();
+      const codes = Array.from({ length: RECOVERY_CODES }, randomPassword);
+      users.set(name, { ...users.get(name), mfa: { secret: seal(`mfa:${name}`, totpSecret), step, recovery: codes.map((c) => recoveryHash(name, c)) } });
+      store(users);
+      return codes;
+    },
+    disableMfa(name) {
+      const users = load();
+      const { mfa, ...user } = users.get(name) ?? {};
+      if (!mfa) return false;
+      users.set(name, user);
+      store(users);
+      return true;
+    },
+    /** Prüft einen Code aus der App oder einen Ersatzcode. Beide gelten nur einmal. */
+    useCode(name, rawCode) {
+      const users = load();
+      const user = users.get(name);
+      if (!user?.mfa) return false;
+      const code = String(rawCode ?? '').trim().toLowerCase().slice(0, 40);
+      const save = (mfa) => { users.set(name, { ...user, mfa: { ...user.mfa, ...mfa } }); store(users); return true; };
+      const totpSecret = unseal(`mfa:${name}`, user.mfa.secret); // leer, wenn "secret" fehlt: Dann gilt kein Code
+      const step = totpSecret ? matchStep(totpSecret, code.replace(/\s/g, ''), user.mfa.step) : null;
+      if (step !== null) return save({ step });
+      const hash = recoveryHash(name, code);
+      return user.mfa.recovery.includes(hash) && save({ recovery: user.mfa.recovery.filter((r) => r !== hash) });
     },
     /** Gemini-Schlüssel und Modell eines Accounts. Der Schlüssel darf den Server nicht verlassen. */
     ai(name) {

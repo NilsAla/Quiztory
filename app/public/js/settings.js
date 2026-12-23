@@ -1,6 +1,7 @@
 import { api, busy, h, mount, toast } from './common.js';
 import { keyForm, modelField } from './gemini.js';
 import { icon } from './icons.js';
+import { mfaCard } from './mfa.js';
 import { ask, header } from './ui.js';
 
 const app = document.getElementById('app');
@@ -22,6 +23,7 @@ const passwordForm = () => h('form', {
 [['current', 'Jetziges Passwort', 'current-password'], ['next', 'Neues Passwort', 'new-password'], ['repeat', 'Neues Passwort wiederholen', 'new-password']].map(([name, label, autocomplete]) => h('div.field',
   h('label', { for: name }, label), h('input', { id: name, name, type: 'password', autocomplete, maxLength: 200 }))),
 h('div.actions', h('button.btn', 'Passwort ändern')));
+let mfa = null;
 const password = passwordForm(); // bleibt stehen, auch wenn der Rest neu zeichnet
 
 function draw() {
@@ -50,7 +52,14 @@ function draw() {
           settings.models.length > 0 && h('div', h('a.btn.primary', { href: '/ki' }, icon('spark'), 'Quiz mit KI erstellen')),
         ]
         : keyForm(saved, changing && (() => { changing = false; draw(); }))),
+    mfa,
     h('section.card', h('h2', 'Passwort ändern'), password));
 }
 
-busy(async () => { settings = await api('GET', '/api/ai'); draw(); })();
+busy(async () => {
+  const [ai, me] = await Promise.all([api('GET', '/api/ai'), api('GET', '/api/me')]);
+  settings = ai;
+  if (me.admin || me.mfa) mfa = mfaCard(me.mfa);
+  draw();
+  if (mfa && location.hash === '#zwei-faktor') mfa.scrollIntoView({ block: 'start' });
+})();

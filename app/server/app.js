@@ -14,6 +14,7 @@ import { resultService } from './results.js';
 import { roundService } from './rounds.js';
 import { songStore } from './songs.js';
 import { collection } from './storage.js';
+import { matchStep, newSecret, otpauth } from './totp.js';
 import { MIN_PASSWORD, randomPassword, USERNAME, userStore } from './users.js';
 
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2' };
@@ -55,6 +56,8 @@ export function createApp(config) {
   daily.unref();
   const loginLimit = limiter(10, 10 * 60_000);
   const codeLimit = limiter(20, 10 * 60_000);
+  const mfaLimit = limiter(10, 10 * 60_000); // je Account, nicht je IP: Sechs Ziffern wären sonst zu erraten
+  const mfaSetups = new Map(); // Account -> { secret, until }, solange die Einrichtung läuft
 
   // ---------- Hilfen je Anfrage
   const clientIp = (req) =>
@@ -97,7 +100,21 @@ export function createApp(config) {
   function requireAdmin(req) {
     const user = requireUser(req);
     if (!users.isAdmin(user)) throw new UserError('Das dürfen nur Admins.', 403);
+    if (!users.hasMfa(user)) throw new UserError('Richte erst die Zwei-Faktor-Anmeldung ein.', 403);
     return user;
+  }
+  async function checkPassword(req, user, password, message, status = 400) {
+    const ip = clientIp(req);
+    loginLimit.check(ip);
+    if (await users.verify(user, String(password ?? '').slice(0, 200))) return;
+    loginLimit.fail(ip);
+    throw new UserError(message, status);
+  }
+  function checkCode(user, ok, status = 400) {
+    mfaLimit.check(user);
+    if (ok()) return;
+    mfaLimit.fail(user);
+    throw new UserError('Der Code stimmt nicht oder wurde schon benutzt. Nimm den nächsten aus der App.', status);
   }
   /** Den eigenen Account kann niemand löschen oder herabstufen. So bleibt immer ein Admin übrig. */
   function otherAccount(req, name) {
@@ -171,27 +188,47 @@ export function createApp(config) {
   const routes = [
     ['GET', /^\/api\/me$/, (req) => {
       const user = currentUser(req);
-      return { user, admin: Boolean(user) && users.isAdmin(user), player: lastName(req), ranking: Boolean(user) || results.knows(deviceOf(req)?.id) };
+      return { user, admin: Boolean(user) && users.isAdmin(user), mfa: Boolean(user) && users.hasMfa(user), player: lastName(req), ranking: Boolean(user) || results.knows(deviceOf(req)?.id) };
     }],
     ['PUT', /^\/api\/password$/, async (req, res) => {
       const { current, next } = await body(req);
       const user = requireUser(req);
-      const ip = clientIp(req);
-      loginLimit.check(ip);
-      if (!(await users.verify(user, String(current ?? '').slice(0, 200)))) {
-        loginLimit.fail(ip);
-        throw new UserError('Dein jetziges Passwort stimmt nicht.');
-      }
+      await checkPassword(req, user, current, 'Dein jetziges Passwort stimmt nicht.');
       if (typeof next !== 'string' || next.length < MIN_PASSWORD || next.length > 200) throw new UserError(`Das neue Passwort braucht mindestens ${MIN_PASSWORD} Zeichen.`);
       await users.setPassword(user, next);
       setCookie(req, res, 'login', users.issue(user, config.loginDays), config.loginDays);
       return {};
     }],
 
+    // Zwei-Faktor einrichten: erst der Schlüssel für die App, dann beweist ein Code, dass sie funktioniert.
+    ['POST', /^\/api\/mfa\/setup$/, async (req) => {
+      const { password, code } = await body(req);
+      const user = requireUser(req);
+      if (!users.isAdmin(user) && !users.hasMfa(user)) throw new UserError('Das ist nur für Admins.', 403);
+      await checkPassword(req, user, password, 'Dein Passwort stimmt nicht.');
+      if (users.hasMfa(user)) checkCode(user, () => users.useCode(user, code));
+      const secret = newSecret();
+      mfaSetups.set(user, { secret, until: Date.now() + 15 * 60_000 });
+      const url = otpauth(user, secret);
+      return { secret, url, qr: await QRCode.toDataURL(url, { margin: 1, width: 480, color: { dark: '#10292e', light: '#ffffff' } }) };
+    }],
+    ['POST', /^\/api\/mfa$/, async (req, res) => {
+      const code = String((await body(req)).code ?? '').replace(/\s/g, '');
+      const user = requireUser(req);
+      const setup = mfaSetups.get(user);
+      if (!setup || setup.until < Date.now()) throw new UserError('Das hat zu lange gedauert. Fang noch mal von vorne an.');
+      let step;
+      checkCode(user, () => { step = matchStep(setup.secret, code); return step !== null; });
+      mfaSetups.delete(user);
+      const recovery = users.enableMfa(user, setup.secret, step);
+      setCookie(req, res, 'login', users.issue(user, config.loginDays), config.loginDays);
+      return { recovery };
+    }],
+
     ['GET', /^\/api\/admin$/, (req) => {
       const admin = requireAdmin(req);
       return {
-        users: users.list().map((name) => ({ name, admin: users.isAdmin(name), me: name === admin, quizzes: quizzes.count(name) })),
+        users: users.list().map((name) => ({ name, admin: users.isAdmin(name), mfa: users.hasMfa(name), me: name === admin, quizzes: quizzes.count(name) })),
         players: results.list(),
       };
     }],
@@ -219,6 +256,7 @@ export function createApp(config) {
     ['DELETE', /^\/api\/admin\/users\/([\w-]+)$/, (req, res, name) => {
       const admin = otherAccount(req, name);
       users.remove(name);
+      mfaSetups.delete(name);
       quizzes.transfer(name, admin);
       rounds.transfer(name, admin);
       return {};
@@ -244,13 +282,12 @@ export function createApp(config) {
       return results.ranking(me);
     }],
     ['POST', /^\/api\/login$/, async (req, res) => {
-      const { name, password } = await body(req);
-      const ip = clientIp(req);
-      loginLimit.check(ip);
+      const { name, password, code } = await body(req);
       const user = String(name ?? '').trim().toLowerCase();
-      if (!(await users.verify(user, String(password ?? '').slice(0, 200)))) {
-        loginLimit.fail(ip);
-        throw new UserError('Name oder Passwort stimmt nicht.', 401);
+      await checkPassword(req, user, password, 'Name oder Passwort stimmt nicht.', 401);
+      if (users.hasMfa(user)) {
+        if (!code) return { mfa: true }; // Passwort stimmt, angemeldet ist man damit noch nicht
+        checkCode(user, () => users.useCode(user, code), 401);
       }
       setCookie(req, res, 'login', users.issue(user, config.loginDays), config.loginDays);
       return { user };

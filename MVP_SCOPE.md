@@ -16,6 +16,7 @@ erstellen, speichern und mit Freunden spielen können.
 - Nutzer speichern und verwalten eigene Spiele.
 - Accountverwaltung im Web für Admins (D054), dazu per Befehl auf dem
   Server.
+- Zwei-Faktor-Anmeldung für Admins (D059).
 
 ### Spielverwaltung
 - Spiele erstellen, bearbeiten, speichern, laden.

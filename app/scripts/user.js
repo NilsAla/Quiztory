@@ -1,4 +1,4 @@
-// Accounts verwalten:  npm run user -- list | add <name> | password <name> | admin <name> | remove <name>
+// Accounts verwalten:  npm run user -- list | add <name> | password <name> | admin <name> | mfa-off <name> | remove <name>
 import readline from 'node:readline';
 import { config } from '../server/config.js';
 import { MIN_PASSWORD, USERNAME, userStore } from '../server/users.js';
@@ -35,7 +35,7 @@ async function setPassword(done) {
 
 switch (command) {
   case 'list':
-    console.log(users.list().map((n) => (users.isAdmin(n) ? `${n} (Admin)` : n)).join('\n') || 'Noch keine Accounts.');
+    console.log(users.list().map((n) => `${n}${users.isAdmin(n) ? ' (Admin)' : ''}${users.hasMfa(n) ? ' (Zwei-Faktor)' : ''}`).join('\n') || 'Noch keine Accounts.');
     break;
   case 'add':
     if (!USERNAME.test(name)) fail('Name: 2 bis 30 Zeichen aus a-z, 0-9, - und _.');
@@ -50,9 +50,13 @@ switch (command) {
     if (!users.setAdmin(name, true)) fail(`${name} gibt es nicht.`);
     console.log(`${name} ist jetzt Admin.`);
     break;
+  case 'mfa-off':
+    if (!users.disableMfa(name)) fail(`${name} hat keine Zwei-Faktor-Anmeldung.`);
+    console.log(`Zwei-Faktor-Anmeldung für ${name} ist aus. Beim nächsten Besuch der Verwaltung neu einrichten.`);
+    break;
   case 'remove':
     console.log(users.remove(name) ? `Account ${name} gelöscht. Seine Quizze bleiben als Dateien liegen.` : `${name} gibt es nicht.`);
     break;
   default:
-    fail('Benutzung: npm run user -- list | add <name> | password <name> | admin <name> | remove <name>');
+    fail('Benutzung: npm run user -- list | add <name> | password <name> | admin <name> | mfa-off <name> | remove <name>');
 }
