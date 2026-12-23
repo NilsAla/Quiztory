@@ -69,7 +69,7 @@ async function load() {
   mount(app,
     header({ home: '/quizze', actions: [
       h('a.btn.quiet', { href: '/rangliste', 'aria-label': 'Gesamtrangliste' }, icon('trophy'), h('span.wide', 'Rangliste')),
-      me.admin && h('a.btn.quiet', { href: '/verwaltung', 'aria-label': 'Verwaltung' }, icon('shield'), h('span.wide', 'Verwaltung')),
+      me.admin && h('a.btn.quiet', { href: '/verwaltung', 'aria-label': me.feedback ? `Verwaltung, ${me.feedback} neue Rückmeldungen` : 'Verwaltung' }, icon('shield'), h('span.wide', 'Verwaltung'), me.feedback > 0 && h('span.count', String(me.feedback))),
       h('a.btn.quiet', { href: '/einstellungen', 'aria-label': 'Einstellungen' }, icon('settings'), h('span.wide', 'Einstellungen')),
       h('button.btn.quiet', { 'aria-label': 'Abmelden', onclick: busy(async () => { await api('POST', '/api/logout'); location.href = '/'; }) }, icon('logout'), h('span.wide', 'Abmelden')),
     ] }),

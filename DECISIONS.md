@@ -399,3 +399,17 @@ bei gleicher Zahl stimmt beides, und die aufgedeckte Zahl bleibt 2,6
 Sekunden stehen. Gibt es weniger Einträge als Spieler, werden trotzdem
 alle Einträge gespielt. Sortiert wird durch Antippen statt Ziehen, das
 klappt auf kleinen Handys zuverlässiger.
+
+## D064 – Fehler und Ideen aus dem Spiel melden (23.12.2026)
+Spieler und Quizmaster haben im Spiel oben einen Hilfe-Knopf. Darüber
+schicken sie einen Fehler oder eine Idee an die Admins. Mitgespeichert
+werden die aktuelle Frage, der Spielstand und der Verlauf der Runde.
+
+Die Meldungen liegen in `data/feedback` auf dem Server und nicht im
+Repository, weil Namen und Quizinhalte drinstehen (siehe D043). Admins lesen sie in
+der Verwaltung und kopieren dort einen fertigen Bericht.
+
+Umsetzung, noch nicht einzeln bestätigt: Jede Runde merkt sich die
+letzten 200 Schritte. Pro Anschluss gehen 10 Meldungen in 10 Minuten.
+Auf dem Handy ersetzt der Hilfe-Knopf während des Spiels den Schalter
+für hell und dunkel, weil oben kein Platz für beide ist.

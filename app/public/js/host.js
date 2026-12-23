@@ -1,5 +1,6 @@
 import { api, busy, formatNumber, h, INPUT_NAMES, LETTERS, mount, plural, toast } from './common.js';
 import { chainBoard, chainNews, hintBoard, orderList } from './boards.js';
+import { helpButton } from './feedback.js';
 import { covered, coveredSolution, guessToggle, withoutSpoilers } from './guess.js';
 import { intro } from './intro.js';
 import { credit, picture } from './picture.js';
@@ -190,6 +191,7 @@ function draw(s) {
   const running = s.status === 'running';
   mount(app,
     header({ home: '/quizze', title: running ? `Frage ${s.game.index + 1} von ${s.game.total}` : s.title, actions: [
+      helpButton(code, { gm: true }),
       menu('round-menu', 'Mehr zur Runde', [
         { label: 'Zu deinen Quizzen', icon: 'back', href: '/quizze' },
         running && { label: 'Von vorne starten', icon: 'restart', danger: true, onclick: restart(s) },

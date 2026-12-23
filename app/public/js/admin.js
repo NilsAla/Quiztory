@@ -1,5 +1,6 @@
 import { api, busy, formatNumber, h, mount, plural, toast } from './common.js';
 import { icon } from './icons.js';
+import { inbox } from './inbox.js';
 import { renamePlayer } from './names.js';
 import { ask, dialog, header, menu, notice, toggle } from './ui.js';
 
@@ -121,6 +122,7 @@ function draw() {
   const found = data.players.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()));
   mount(app,
     header({ home: '/quizze', actions: [h('a.btn.small', { href: '/quizze' }, icon('back'), 'Zurück')] }),
+    inbox(data.feedback, { reload: load, redraw: draw }),
     h('section.block',
       h('div.section-head', h('h1', 'Accounts'), h('button.btn.primary', { type: 'button', onclick: createAccount }, icon('plus'), 'Neuer Account')),
       h('ul.rows', data.users.map(accountRow))),

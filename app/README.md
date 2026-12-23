@@ -151,6 +151,7 @@ Das Original ist `public/logo.jpg`. Daraus freigestellt sind `logo-hero.webp`
   Spielregeln
 - `server/totp.js`: Codes der Zwei-Faktor-Anmeldung
 - `server/results.js`: Ergebnisse, Gesamtrangliste und Spielerverwaltung
+- `server/feedback.js`: Rückmeldungen aus dem Spiel samt Rundenverlauf
 - `server/modes/index.js`: Register der Spielmodi samt Schnittstelle
 - `server/modes/quiz/`: Quiz-Modus, je Antwortart eine Datei in `inputs/`,
   Aufdecken in `reveal.js`

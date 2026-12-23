@@ -1,5 +1,6 @@
 import { api, busy, formatNumber, h, LETTERS, mount } from './common.js';
 import { chainBoard, chainButtons, chainNews, chainTotal, hintBoard, orderList, orderPicker, orderResult, signed } from './boards.js';
+import { helpButton } from './feedback.js';
 import { intro } from './intro.js';
 import { credit, picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
@@ -169,7 +170,7 @@ function timer(s) {
 function draw(s) {
   document.title = `${s.title} · Quiztory`;
   if (s.status === 'lobby') {
-    mount(app, header(),
+    mount(app, header({ actions: [helpButton(code)] }),
       h('section.card.lobby',
         h('h1', s.title),
         h('p', 'Du bist dabei. Gleich geht’s los!'),
@@ -180,11 +181,11 @@ function draw(s) {
     return;
   }
   if (s.status === 'finished' && s.trial) {
-    mount(app, header({ home: '/quizze' }), trialResult(s));
+    mount(app, header({ home: '/quizze', actions: [helpButton(code)] }), trialResult(s));
     return;
   }
   if (s.status === 'finished') {
-    mount(app, header(), h('section.card.result', leaderboard(s.leaderboard, s.me),
+    mount(app, header({ actions: [helpButton(code)] }), h('section.card.result', leaderboard(s.leaderboard, s.me),
       s.players.length > 1 && h('div.actions', h('a.btn', { href: '/rangliste' }, icon('trophy'), 'Gesamtrangliste'))));
     return;
   }
@@ -194,6 +195,7 @@ function draw(s) {
   mount(app,
     h('header.top.playing',
       h('div.where', h('span', 'Frage '), h('strong', `${g.index + 1} von ${g.total}`)),
+      helpButton(code),
       themeButton(),
       h('div.my-score', h('span', 'Deine Punkte '), h('strong', formatNumber(s.players.find((p) => p.id === s.me).score))),
       s.trial ? h('a.btn.rank-button', { id: 'quit', href: '/quizze' }, 'Beenden') : ranking(s),

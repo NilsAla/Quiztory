@@ -191,7 +191,8 @@ test('Verwaltung: nur Admins, Accounts anlegen, Rechte ändern, löschen', async
   await enroll(nils, secret('nils'));
   assert.equal((await eva.req('GET', '/api/me')).body.admin, false);
   const all = [['GET', ''], ['POST', '/users', { name: 'x1' }], ['PUT', '/users/nils', {}], ['POST', '/users/nils/password', {}], ['DELETE', '/users/nils'],
-    ['POST', '/players/abc/merge', {}], ['POST', '/players/abc/split', {}], ['DELETE', '/players/abc']];
+    ['POST', '/players/abc/merge', {}], ['POST', '/players/abc/split', {}], ['DELETE', '/players/abc'],
+    ['GET', '/feedback/abc'], ['PUT', '/feedback/abc', {}], ['DELETE', '/feedback/abc']];
   for (const [method, url, data] of all) {
     assert.equal((await eva.req(method, `/api/admin${url}`, data)).status, 403, `${method} ${url}`);
     assert.equal((await browser(ctx).req(method, `/api/admin${url}`, data)).status, 401, `${method} ${url}`);
@@ -1014,4 +1015,48 @@ test('Probelauf: allein durchspielen, nur für den eigenen Account, nichts bleib
   player.send('open', { index: 0, as: 'gm' });
   await player.until(() => player.errors.length === 1);
   assert.equal(player.state.game.phase, 'intro');
+});
+
+test('Rückmeldung: mit Frage und Verlauf, ohne Zugangsdaten, nur für Admins', async (t) => {
+  const ctx = await setup(t);
+  const { gm: nils, code } = await hostRound(ctx, [question('buzzer'), question('all')]);
+  await enroll(nils, secret('nils'));
+  const eva = browser(ctx); await eva.req('POST', '/api/login', { name: 'eva', password: secret('eva') });
+  const host = await nils.socket(code, true);
+  const anna = await joinAs(ctx, code, 'Anna');
+  const send = (b, extra = {}) => b.req('POST', '/api/feedback', { code, kind: 'bug', text: 'Buzzer klemmt', device: { width: 375, height: 812, dark: true, errors: ['TypeError: x', 5] }, ...extra });
+
+  host.send('start'); await host.until((s) => s.state?.game);
+  host.send('open', { index: 0 }); await anna.ws.until((s) => s.state?.game?.phase === 'question');
+  anna.ws.send('buzz'); await host.until((s) => s.state.game.buzz);
+  anna.ws.send('buzz'); await anna.ws.until((s) => s.errors.length);
+
+  assert.equal((await send(browser(ctx))).status, 403);
+  assert.equal((await send(eva, { gm: true })).status, 403); // nicht ihre Runde
+  assert.equal((await send(anna.b, { text: ' ' })).status, 400);
+  assert.equal((await send(anna.b, { text: 'x'.repeat(2001) })).status, 400);
+  assert.equal((await send(anna.b, { kind: 'toString' })).status, 400);
+  assert.equal((await send(anna.b)).status, 200);
+  assert.equal((await send(nils, { gm: true, kind: 'idea', text: 'Mehr Konfetti' })).status, 200);
+
+  assert.equal((await nils.req('GET', '/api/me')).body.feedback, 2);
+  assert.equal((await eva.req('GET', '/api/me')).body.feedback, undefined);
+  const list = (await nils.req('GET', '/api/admin')).body.feedback;
+  assert.deepEqual(list.map((f) => [f.kind, f.from, f.question]).sort(), [['bug', 'Anna', 1], ['idea', 'nils', 1]]);
+  const { id } = list.find((f) => f.kind === 'bug');
+  const res = await nils.req('GET', `/api/admin/feedback/${id}`);
+  const one = res.body;
+  assert.deepEqual([one.question.content.correct, one.game.phase, one.round.players[0].name, one.device.errors[0]], [1, 'question', 'Anna', 'TypeError: x']);
+  assert.ok(!/tokenHash|"device":"/.test(String(res.buffer)));
+  assert.ok(one.log.some((e) => e.who === 'Quizmaster' && e.what === 'start'));
+  assert.match(one.log.at(-1).error, /./); // der abgelehnte zweite Druck auf den Buzzer
+  assert.deepEqual([one.log.at(-1).who, one.log.at(-1).what, one.log.at(-1).q], ['Anna', 'buzz', 1]);
+  assert.ok(!anna.ws.raw.includes('"log"') && !host.raw.includes('"log"')); // Protokoll bleibt auf dem Server
+
+  await nils.req('PUT', `/api/admin/feedback/${id}`, { done: true });
+  assert.equal((await nils.req('GET', '/api/me')).body.feedback, 1);
+  assert.equal((await nils.req('DELETE', `/api/admin/feedback/${id}`)).status, 200);
+  assert.equal((await nils.req('GET', `/api/admin/feedback/${id}`)).status, 404);
+  for (let i = 0; i < 8; i++) assert.equal((await send(anna.b)).status, 200);
+  assert.equal((await send(anna.b)).status, 429);
 });

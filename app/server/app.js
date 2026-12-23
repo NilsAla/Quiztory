@@ -7,6 +7,7 @@ import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
 import { generatorService } from './ai/generator.js';
 import { UserError } from './errors.js';
+import { feedbackService } from './feedback.js';
 import { limiter } from './limiter.js';
 import { mediaStore } from './media.js';
 import { quizService } from './quizzes.js';
@@ -47,6 +48,7 @@ export function createApp(config) {
   const quizzes = quizService(collection(folders[0]), { media, songs });
   const results = resultService(collection(path.join(config.dataDir, 'results')), path.join(config.dataDir, 'players.json'));
   const rounds = roundService({ store: collection(folders[1]), quizzes, results, config });
+  const feedback = feedbackService(collection(path.join(config.dataDir, 'feedback')));
   const generator = generatorService({ config: config.ai, users, quizzes, media });
   const cleanup = () => {
     for (const store of [media, songs]) {
@@ -58,6 +60,7 @@ export function createApp(config) {
   daily.unref();
   const loginLimit = limiter(10, 10 * 60_000);
   const codeLimit = limiter(20, 10 * 60_000);
+  const feedbackLimit = limiter(10, 10 * 60_000);
   const mfaLimit = limiter(10, 10 * 60_000); // je Account, nicht je IP: Sechs Ziffern wären sonst zu erraten
   const mfaSetups = new Map(); // Account -> { secret, until }, solange die Einrichtung läuft
 
@@ -193,7 +196,9 @@ export function createApp(config) {
   const routes = [
     ['GET', /^\/api\/me$/, (req) => {
       const user = currentUser(req);
-      return { user, admin: Boolean(user) && users.isAdmin(user), mfa: Boolean(user) && users.hasMfa(user), player: lastName(req), ranking: Boolean(user) || results.knows(deviceOf(req)?.id) };
+      const admin = Boolean(user) && users.isAdmin(user);
+      const mfa = Boolean(user) && users.hasMfa(user);
+      return { user, admin, mfa, ...(admin && mfa && { feedback: feedback.open() }), player: lastName(req), ranking: Boolean(user) || results.knows(deviceOf(req)?.id) };
     }],
     ['PUT', /^\/api\/password$/, async (req, res) => {
       const { current, next } = await body(req);
@@ -235,8 +240,17 @@ export function createApp(config) {
       return {
         users: users.list().map((name) => ({ name, admin: users.isAdmin(name), mfa: users.hasMfa(name), me: name === admin, quizzes: quizzes.count(name) })),
         players: results.list(),
+        feedback: feedback.list(),
       };
     }],
+    ['GET', /^\/api\/admin\/feedback\/([\w-]+)$/, (req, res, id) => (requireAdmin(req), feedback.get(id))],
+    ['PUT', /^\/api\/admin\/feedback\/([\w-]+)$/, async (req, res, id) => {
+      const { done } = await body(req);
+      requireAdmin(req);
+      feedback.setDone(id, done === true);
+      return {};
+    }],
+    ['DELETE', /^\/api\/admin\/feedback\/([\w-]+)$/, (req, res, id) => (requireAdmin(req), feedback.remove(id), {})],
     ['POST', /^\/api\/admin\/users$/, async (req) => {
       const raw = await body(req);
       requireAdmin(req);
@@ -386,6 +400,23 @@ export function createApp(config) {
     ['GET', /^\/api\/rounds\/([\w-]+)\/invite$/, async (req, res, id) => {
       const url = `${baseUrl(req)}/r/${rounds.get(id, requireUser(req)).code}`;
       return { url, qr: await QRCode.toDataURL(url, { margin: 1, width: 480, color: { dark: '#10292e', light: '#ffffff' } }) };
+    }],
+
+    // Hilfe-Knopf im Spiel. Schreiben darf nur, wer in der Runde ist oder sie leitet.
+    ['POST', /^\/api\/feedback$/, async (req) => {
+      const raw = await body(req);
+      const round = findRound(req, raw.code);
+      const gm = raw.gm === true && currentUser(req) === round.owner;
+      const player = !gm && playerOf(req, round);
+      if (!gm && !player) throw new UserError('Du bist nicht in dieser Runde.', 403);
+      const ip = clientIp(req);
+      feedbackLimit.check(ip);
+      feedback.add(raw, {
+        from: gm || round.trial ? { role: 'Quizmaster', name: round.owner } : { role: 'Spieler', name: player.name },
+        agent: req.headers['user-agent'], snapshot: rounds.snapshot(round),
+      });
+      feedbackLimit.fail(ip); // zählt hier jede Rückmeldung, nicht nur Fehlversuche
+      return {};
     }],
 
     ['GET', /^\/api\/join\/([^/]+)$/, (req, res, code) => {

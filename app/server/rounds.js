@@ -6,9 +6,37 @@ import { modes } from './modes/index.js';
 import { newCode, normalizeCode } from './codes.js';
 import { cleanName, sameName } from './names.js';
 
+const LOG_SIZE = 200; // so viele Schritte merkt sich eine Runde für Rückmeldungen
 const TRIAL_IDLE_MS = 10 * 60_000; // so lange bleibt ein verlassener Probelauf liegen
 
 const hash = (token) => createHash('sha256').update(token).digest('hex');
+
+/** Schreibt mit, wer was gemacht hat. Spieler bekommen davon nichts zu sehen, siehe view(). */
+function note(round, who, what, { data, error } = {}) {
+  round.log ??= [];
+  const entry = { at: Date.now(), who, what, ...(data && { data }), ...(error && { error }), ...(round.game && { q: round.game.index + 1, phase: round.game.phase }) };
+  const same = ({ at, times, ...rest }) => JSON.stringify(rest);
+  const last = round.log.at(-1);
+  if (last && same(last) === same(entry)) { // z. B. beim Aufdecken eines Bildes zwei Dutzend Mal dasselbe
+    last.times = (last.times ?? 1) + 1;
+    last.at = entry.at;
+    return;
+  }
+  round.log.push(entry);
+  if (round.log.length > LOG_SIZE) round.log.shift();
+}
+
+const whoIs = (round, conn) => (conn.role === 'gm' ? 'Quizmaster' : round.players.find((p) => p.id === conn.playerId)?.name ?? '?');
+
+/** Eine Aktion fürs Protokoll. Kommt vom Browser, deshalb gekürzt. */
+function details(action, round) {
+  const { type, as, playerId, ...rest } = action;
+  const target = round.players.find((p) => p.id === playerId)?.name;
+  const data = { ...(target && { spieler: target }), ...rest };
+  if (!Object.keys(data).length) return undefined;
+  const text = JSON.stringify(data);
+  return text.length > 300 ? { gekürzt: text.slice(0, 300) } : data;
+}
 
 export function roundService({ store, quizzes, results, config }) {
   const rounds = new Map();      // id -> gespeicherter Zustand
@@ -83,6 +111,7 @@ export function roundService({ store, quizzes, results, config }) {
     timers.set(round.id, setTimeout(() => {
       if (Date.now() < at) return schedule(round); // Timer dürfen minimal zu früh kommen
       mode.expire(round.game, round.content, context(round));
+      note(round, 'Timer', 'abgelaufen');
       changed(round);
     }, Math.max(0, at - Date.now())));
   }
@@ -196,6 +225,7 @@ export function roundService({ store, quizzes, results, config }) {
       if (quiz) Object.assign(round, { title: quiz.title, mode: quiz.mode, content: quiz.content });
       round.status = 'lobby';
       round.game = null;
+      note(round, 'Quizmaster', 'neu gestartet');
       changed(round);
     },
 
@@ -251,6 +281,7 @@ export function roundService({ store, quizzes, results, config }) {
       if (round.players.some((p) => p.id !== player.id && sameName(p.name, name))) throw new UserError('Diesen Namen hat schon jemand.');
     },
     rename(round, player, name) {
+      note(round, player.name, 'heißt jetzt', { data: { name } });
       player.name = name;
       changed(round);
     },
@@ -265,44 +296,76 @@ export function roundService({ store, quizzes, results, config }) {
     connect(round, conn) {
       if (!connections.has(round.id)) connections.set(round.id, new Set());
       connections.get(round.id).add(conn);
+      note(round, whoIs(round, conn), 'verbunden');
       presence(round, conn);
     },
 
     disconnect(round, conn) {
       connections.get(round.id)?.delete(conn);
       if (!rounds.has(round.id)) return;
+      note(round, whoIs(round, conn), 'getrennt');
       presence(round, conn);
       if (round.trial) setTimeout(() => { if (rounds.has(round.id) && !peers(round).size) drop(round); }, TRIAL_IDLE_MS).unref();
     },
 
     act(round, conn, action) {
-      if (!action || typeof action !== 'object' || typeof action.type !== 'string') throw new UserError('Unbekannte Aktion.');
-      if (!rounds.has(round.id)) throw new UserError('Diese Runde gibt es nicht mehr.');
-      if (platformAction(round, conn, action)) return;
-      if (round.status !== 'running') throw new UserError('Die Runde läuft gerade nicht.');
-      const mode = modes[round.mode];
-      if (conn.role === 'player' && !gmOnline(round)) {
-        // Wer schon gebuzzert hat, darf seine Zeit noch nutzen.
-        const midAnswer = action.type === 'answer' && mode.finishing(round.game, round.content, conn.playerId);
-        if (!midAnswer) throw new UserError('Pause: Der Quizmaster ist gerade weg.');
+      const who = whoIs(round, conn);
+      const known = action && typeof action === 'object';
+      const what = known ? String(action.type).slice(0, 30) : 'unbekannt';
+      const data = known ? details(action, round) : undefined;
+      try {
+        perform(round, conn, action);
+        note(round, who, what, { data });
+      } catch (err) {
+        note(round, who, what, { data, error: err instanceof UserError ? err.message : `Programmfehler: ${String(err?.stack).split('\n').slice(0, 4).join(' ')}` });
+        throw err;
       }
-      const actor = round.trial && action.as === 'gm' ? { role: 'gm', playerId: null } : conn;
-      mode.act(round.game, round.content, context(round), actor, action);
-      if (round.game.over) {
-        round.status = 'finished';
-        try {
-          if (!round.trial) results.record(round);
-        } catch (err) {
-          console.error(`Ergebnis von ${round.code} konnte nicht gespeichert werden: ${err.message}`);
-        }
-      }
-      changed(round);
+    },
+
+    /** Stand der Runde für eine Rückmeldung, ohne Zugangsdaten der Spieler. */
+    snapshot(round) {
+      const scores = round.game?.scores ?? {};
+      return {
+        round: {
+          code: round.code, title: round.title, quizId: round.quizId, owner: round.owner, status: round.status, trial: round.trial === true,
+          paused: round.status === 'running' && !gmOnline(round),
+          question: round.game ? round.game.index + 1 : null, total: round.content.questions.length,
+          players: context(round).players.map((p) => ({ ...p, score: scores[p.id] ?? 0 })),
+        },
+        question: round.game ? round.content.questions[round.game.index] : null,
+        game: round.game,
+        log: round.log ?? [],
+      };
     },
 
     stop() {
       for (const t of timers.values()) clearTimeout(t);
     },
   };
+
+  function perform(round, conn, action) {
+    if (!action || typeof action !== 'object' || typeof action.type !== 'string') throw new UserError('Unbekannte Aktion.');
+    if (!rounds.has(round.id)) throw new UserError('Diese Runde gibt es nicht mehr.');
+    if (platformAction(round, conn, action)) return;
+    if (round.status !== 'running') throw new UserError('Die Runde läuft gerade nicht.');
+    const mode = modes[round.mode];
+    if (conn.role === 'player' && !gmOnline(round)) {
+      // Wer schon gebuzzert hat, darf seine Zeit noch nutzen.
+      const midAnswer = action.type === 'answer' && mode.finishing(round.game, round.content, conn.playerId);
+      if (!midAnswer) throw new UserError('Pause: Der Quizmaster ist gerade weg.');
+    }
+    const actor = round.trial && action.as === 'gm' ? { role: 'gm', playerId: null } : conn;
+    mode.act(round.game, round.content, context(round), actor, action);
+    if (round.game.over) {
+      round.status = 'finished';
+      try {
+        if (!round.trial) results.record(round);
+      } catch (err) {
+        console.error(`Ergebnis von ${round.code} konnte nicht gespeichert werden: ${err.message}`);
+      }
+    }
+    changed(round);
+  }
 }
 
 /** Punktgleiche teilen sich den Platz: 1, 1, 3. */

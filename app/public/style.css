@@ -656,3 +656,10 @@ p.answers-title { margin: 0; }
 .chain-buttons .tile { justify-content: center; min-height: 84px; font-size: 1.25rem; }
 .chain-line li { padding-left: 16px; }
 .chain-number { min-width: 3.4em; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Rückmeldungen */
+@media (max-width: 520px) { .playing .help + .icon { display: none; } } /* im Spiel ist oben kein Platz für beides */
+.count { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-size: .85rem; font-weight: 800; }
+.feedback-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask:has(.report) { width: min(760px, calc(100vw - 32px)); grid-template-columns: minmax(0, 1fr); }
+.report { max-height: 42dvh; margin: 0; padding: 14px; overflow: auto; border-radius: 14px; background: var(--inset); font: 500 .82rem/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
