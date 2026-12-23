@@ -1184,7 +1184,7 @@ test('Quizmaster spielt mit: eigener Platz, keine Lösung vorab, jeder bewertet 
   const e = await eva.socket(code);
   lobby.send('start'); await lobby.until((s) => s.state.status === 'running');
   assert.equal((await gm.req('DELETE', `/api/rounds/${id}/seat`)).status, 400); // nur in der Lobby
-  const n = await gm.socket(code); lobby.close();
+  const n = await gm.socket(code); await n.until((x) => x.state); lobby.close();
   await e.until((s) => s.state?.status === 'running' && !s.state.paused);
   assert.deepEqual([n.state.role, n.state.leads, e.state.leads], ['player', true, false]);
 

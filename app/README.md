@@ -8,7 +8,7 @@ Datenbank.
 Im Ordner `app`:
 
     npm install
-    npm run user -- add nils
+    npm run user -- add mia
     npm start
 
 Dann http://localhost:3000 öffnen. Zum Mitspielen ein zweites
@@ -44,8 +44,7 @@ Beispiel für Debian/Ubuntu mit Caddy, das HTTPS von selbst einrichtet.
 `quiz.example.de` durch die eigene Domain ersetzen; sie muss auf den Server
 zeigen. Node.js ab Version 20 und Caddy müssen installiert sein.
 
-1. Code nach `/opt/quiztory` holen (das Repo ist privat, der Server braucht
-   also Zugriff, z. B. über einen Deploy Key), dann:
+1. Code mit `git clone` nach `/opt/quiztory` holen, dann:
 
        sudo useradd --system --home /var/lib/quiztory --create-home quiztory
        cd /opt/quiztory/app && sudo npm ci --omit=dev
@@ -80,7 +79,7 @@ zeigen. Node.js ab Version 20 und Caddy müssen installiert sein.
 4. Ersten Account anlegen und starten:
 
        cd /opt/quiztory/app
-       sudo -u quiztory env DATA_DIR=/var/lib/quiztory/data node scripts/user.js add nils
+       sudo -u quiztory env DATA_DIR=/var/lib/quiztory/data node scripts/user.js add mia
        sudo systemctl enable --now quiztory
        sudo systemctl reload caddy
 
