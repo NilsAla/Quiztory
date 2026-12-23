@@ -377,3 +377,25 @@ bleiben. Zusammenlegen, Trennen und Löschen bleibt bei Admins (D054).
 
 Umsetzung, noch nicht einzeln bestätigt: Ein Name, unter dem im selben
 Browser schon jemand anderes gespielt hat, wird abgelehnt.
+
+## D063 – Drei neue Fragearten (23.12.2026)
+- **Hinweis-Frage:** 3 bis 5 Tipps vom schweren zum leichten, der
+  Quizmaster deckt sie per Klick auf. Jeder weitere Tipp senkt die
+  Punkte. Wer falsch buzzert, ist für die Frage raus.
+- **Früher oder später:** Startpunkt plus Liste aus Namen und Zahlen.
+  Reihum sagt jeder, ob der nächste Eintrag vor oder nach dem letzten
+  liegt. Danach wird die Zahl aufgedeckt und es geht von selbst weiter.
+  Beschriftung wählbar: früher/später, weniger/mehr, kleiner/größer.
+  Es werden nur volle Durchgänge gespielt.
+- **Sortieren:** Alle bringen dieselbe gemischte Liste (3 bis 6
+  Einträge) in die richtige Reihenfolge. Punkte anteilig pro richtigem
+  Platz.
+
+Alle drei gehen auch in KI-Quizzen, im Probelauf und mit „Ich rate mit“.
+
+Umsetzung, noch nicht einzeln bestätigt: Jeder Tipp kostet 20 % des
+vollen Werts. Bei Früher/Später sind 50 Punkte pro Antwort vorgegeben,
+bei gleicher Zahl stimmt beides, und die aufgedeckte Zahl bleibt 2,6
+Sekunden stehen. Gibt es weniger Einträge als Spieler, werden trotzdem
+alle Einträge gespielt. Sortiert wird durch Antippen statt Ziehen, das
+klappt auf kleinen Handys zuverlässiger.

@@ -785,7 +785,7 @@ async function fakeWeb(t) {
   globalThis.fetch = (url, options) => (String(url).startsWith('https://bilder.test/') ? Promise.resolve(new Response(jpg)) : real(url, options));
   t.after(() => { globalThis.fetch = real; });
   const base = `http://127.0.0.1:${server.address().port}`;
-  web.ai = { ...config.ai, geminiUrl: base, wikipediaUrl: `${base}/wikipedia`, commonsUrl: `${base}/commons`, imageHost: 'bilder.test', perHour: 4, imagesPerHour: 5 };
+  web.ai = { ...config.ai, geminiUrl: base, wikipediaUrl: `${base}/wikipedia`, commonsUrl: `${base}/commons`, imageHost: 'bilder.test', perHour: 5, imagesPerHour: 5 };
   return web;
 }
 const aiQuestion = (type, extra) => ({ type, question: `Frage ${Math.random()}?`, answer: 'Richtig', wrong: ['F1', 'F2', 'F3'], number: 0, article: '', pictureIsQuestion: false, ...extra });
@@ -895,6 +895,18 @@ test('KI-Quiz: Modelle, Fragearten, Bilder mit Quelle, Schlüssel bleibt geheim'
   host.send('close');
   await anna.ws.until((s) => s.state.game.phase === 'reveal');
   assert.equal(anna.ws.state.game.credit.author, 'Di&Li');
+
+  web.questions = [
+    aiQuestion('hints', { answer: 'Elvis', hints: ['a', 'b', 'c', 'd', 'e'] }),
+    aiQuestion('order', { sorted: ['Rom', 'Köln', 'Berlin', 'Bonn', 'Kiel'] }),
+    aiQuestion('chain', { compare: 'time', entries: Array.from({ length: 13 }, (_, i) => ({ label: `Film ${i}`, number: 1950 + ((i * 5) % 13) })) }),
+    aiQuestion('chain', { compare: 'time', entries: [] }), aiQuestion('order'), aiQuestion('hints', { hints: 'x' }), // unbrauchbar
+  ];
+  const more = await generate({ kinds: ['hints', 'order', 'chain'], pictures: false });
+  assert.deepEqual([more.status, more.missing], ['done', 2]);
+  const { questions } = (await nils.req('GET', `/api/quizzes/${more.quizId}`)).body.content;
+  assert.deepEqual(questions.map((q) => [q.content.kind, q.settings.input, q.settings.points]), [['spoken', 'buzzer', 100], ['order', 'all', 100], ['chain', 'chain', 50]]);
+  assert.equal(questions[0].content.hints.length, 5);
 
   web.fail = { status: 429 };
   assert.match((await generate()).error, /Kontingent/);

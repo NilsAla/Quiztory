@@ -38,11 +38,13 @@ export function trialBar(s, room) {
       h('p.status', 'Lösung: ', h('strong', String(s.trial.solution)), '. Lagst du richtig?'),
       h('div.judge', h('button.btn.right', { type: 'button', id: 'was-right', onclick: judge(true) }, 'Richtig'), h('button.btn.wrong', { type: 'button', id: 'was-wrong', onclick: judge(false) }, 'Falsch')));
   }
-  if (g.buzz) return null; // gerade läuft die Antwortzeit
+  if (g.buzz || g.chain?.last) return null; // geht gleich von selbst weiter
 
   const { song } = g;
   const done = q.input === 'all' && g.answers.length > 0;
+  const hint = g.hints && g.hints.nextWorth !== null && !g.attempts.length;
   return bar(
+    hint && button('hint', `Nächster Tipp (dann ${g.hints.nextWorth} Punkte)`, () => lead('hint')),
     song && h('button.btn.primary', {
       type: 'button', id: 'play', disabled: song.playing,
       onclick: () => { unlock(); if (!song.everywhere) lead('speaker', { everywhere: true }); lead('play'); },

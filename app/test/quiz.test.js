@@ -415,3 +415,115 @@ test('Schätzen: versteht deutsche Zahlen und lehnt anderes ab', () => {
   assert.throws(() => quiz(estimate('hoch')), /muss eine Zahl/);
   assert.throws(() => quiz(estimate(1, { input: 'buzzer' })), /immer alle/);
 });
+
+// ---------- Hinweise, Sortieren, Früher oder später
+const hintQuestion = (settings) => ({
+  content: { kind: 'spoken', text: 'Wer wird gesucht?', solution: 'Elvis', hints: ['Musiker', 'Aus Tupelo', 'The King'] },
+  settings: { input: 'buzzer', points: 100, ...settings },
+});
+
+test('Hinweise: jeder Tipp kostet 20 %, wer falsch liegt, ist raus', () => {
+  const c = quiz(hintQuestion({ penalty: true })); const x = ctx(); const g = mode.start(c, x);
+  const v = (who) => mode.view(g, c, x, who).hints;
+  assert.deepEqual(v(P('a')), { total: 3, worth: 100, nextWorth: 80, shown: ['Musiker'] });
+  assert.deepEqual(v(gm).rest, ['Aus Tupelo', 'The King']);
+  assert.throws(() => act(g, c, x, P('a'), 'hint'), /geht gerade nicht/);
+  act(g, c, x, P('a'), 'buzz');
+  assert.throws(() => act(g, c, x, gm, 'hint'), /antwortet jemand/);
+  act(g, c, x, gm, 'judge', { correct: false });
+  assert.equal(g.scores.a, -100);
+  act(g, c, x, gm, 'hint'); act(g, c, x, gm, 'hint');
+  assert.throws(() => act(g, c, x, gm, 'hint'), /letzte Tipp/);
+  assert.throws(() => act(g, c, x, P('a'), 'buzz'), /schon deinen Versuch/);
+  act(g, c, x, P('b'), 'buzz'); act(g, c, x, gm, 'judge', { correct: true });
+  assert.deepEqual(g.scores, { a: -100, b: 60, c: 0 });
+  assert.equal(g.phase, 'reveal');
+});
+
+test('Hinweise: in der Ankündigung und nach dem Auflösen', () => {
+  const c = quiz(hintQuestion()); const x = ctx(); const g = quizMode.start(c, x);
+  const v = (who) => quizMode.view(g, c, x, who);
+  assert.deepEqual(v(P('a')).hints.shown, []);
+  assert.ok(!JSON.stringify(v(P('a'))).includes('Tupelo'));
+  quizMode.act(g, c, x, gm, { type: 'open', index: 0 }); quizMode.act(g, c, x, gm, { type: 'close' });
+  assert.equal(v(P('a')).hints.shown.length, 3);
+  assert.throws(() => quiz(hintQuestion({ input: 'turns' })), /nur mit Buzzer/);
+  assert.throws(() => quiz({ ...hintQuestion(), content: { ...hintQuestion().content, hints: ['a', 'b'] } }), /3 bis 5 Tipps/);
+});
+
+const orderQuestion = (settings) => ({ content: { kind: 'order', text: 'Älteste zuerst', items: ['Rom', 'Köln', 'Berlin', 'Brasília'] }, settings: { input: 'all', points: 100, ...settings } });
+
+test('Sortieren: alle sehen dieselbe gemischte Liste, Punkte anteilig', () => {
+  const c = quiz(orderQuestion()); const x = ctx(); const g = mode.start(c, x);
+  const items = mode.view(g, c, x, P('a')).order.items;
+  assert.deepEqual([...items].sort(), [...c.questions[0].content.items].sort());
+  assert.notDeepEqual(items, c.questions[0].content.items);
+  assert.deepEqual(mode.view(g, c, x, P('b')).order.items, items);
+  assert.equal(mode.view(g, c, x, P('a')).solution, null);
+  const place = (...names) => names.map((n) => items.indexOf(n));
+  for (const value of [[0, 1, 2], [0, 0, 1, 2], [0, 1, 2, 4], 'x', null]) assert.throws(() => act(g, c, x, P('a'), 'answer', { value }), /Reihenfolge/);
+  act(g, c, x, P('a'), 'answer', { value: place('Rom', 'Köln', 'Berlin', 'Brasília') });
+  act(g, c, x, P('b'), 'answer', { value: place('Rom', 'Berlin', 'Köln', 'Brasília') });
+  assert.equal(mode.view(g, c, x, P('b')).answers[0].right, undefined);
+  act(g, c, x, gm, 'close');
+  assert.deepEqual(g.scores, { a: 100, b: 50, c: 0 });
+  assert.deepEqual(mode.view(g, c, x, P('c')).answers.map((a) => [a.playerId, a.right, a.correct, a.points]), [['a', 4, true, 100], ['b', 2, false, 50]]);
+  assert.deepEqual(mode.view(g, c, x, P('c')).solution, ['Rom', 'Köln', 'Berlin', 'Brasília']);
+});
+
+test('Sortieren: Prüfung', () => {
+  const bad = (content, settings) => () => quiz({ content: { ...orderQuestion().content, ...content }, settings: { ...orderQuestion().settings, ...settings } });
+  assert.throws(bad({ items: ['a', 'b'] }), /3 bis 6/);
+  assert.throws(bad({ items: ['a', 'A', 'b'] }), /doppelt/);
+  assert.throws(bad({ items: ['a', ' ', 'b'] }), /Eintrag 2 fehlt/);
+  assert.throws(bad({}, { input: 'buzzer' }), /immer alle/);
+});
+
+const chainQuestion = (n = 7, settings = {}) => ({
+  content: { kind: 'chain', text: 'Gestorben?', words: 'time', entries: [['Elvis', 1977], ['Freddie', 1991], ['Lennon', 1980], ['Bowie', 2016], ['Prince', '2016'], ['Hendrix', 1970], ['Cobain', 1994], ['Amy', 2011]].slice(0, n + 1).map(([label, number]) => ({ label, number })) },
+  settings: { points: 50, ...settings },
+});
+
+test('Früher oder später: reihum, nur volle Durchgänge, vergleicht mit dem davor', () => {
+  const c = quiz(chainQuestion(7, { penalty: true })); const x = ctx(); const g = mode.start(c, x);
+  const v = (who = P('a')) => mode.view(g, c, x, who);
+  const tick = () => { assert.equal(mode.deadline(g, c), x.now + 2600); x.now += 2600; mode.expire(g, c, x); };
+  assert.equal(v().chain.steps, 6); // 7 Einträge, 3 Spieler
+  assert.deepEqual([v().chain.anchor.label, v().chain.item, v(gm).chain.item.number], ['Elvis', { label: 'Freddie', number: null }, 1991]);
+  assert.ok(!JSON.stringify(v()).includes('1991'));
+  assert.throws(() => act(g, c, x, P('b'), 'answer', { value: 1 }), /nicht dran/);
+  assert.throws(() => act(g, c, x, P('a'), 'answer', { value: 2 }), /gibt es nicht/);
+  act(g, c, x, P('a'), 'answer', { value: 1 });
+  assert.deepEqual([v().chain.item.number, v().chain.last], [1991, { playerId: 'a', guess: 1, correct: true }]);
+  assert.throws(() => act(g, c, x, P('b'), 'answer', { value: 0 }), /nicht dran/); // erst nach der Pause
+  tick();
+  act(g, c, x, P('b'), 'answer', { value: 1 }); tick(); // Lennon ist früher als Freddie
+  act(g, c, x, P('c'), 'answer', { value: 1 }); tick();
+  act(g, c, x, P('a'), 'answer', { value: 0 }); tick(); // Bowie und Prince: gleiches Jahr, beides stimmt
+  act(g, c, x, gm, 'skip'); tick();
+  assert.equal(g.phase, 'question');
+  act(g, c, x, P('c'), 'answer', { value: 1 }); tick();
+  assert.equal(g.phase, 'reveal');
+  assert.deepEqual(g.scores, { a: 100, b: -50, c: 100 });
+  assert.equal(v().chain.line.length, 7);
+  assert.equal(v().chain.log[4].guess, null);
+  assert.equal(mode.deadline(g, c), null);
+});
+
+test('Früher oder später: Ankündigung, vorzeitig auflösen, wenige Einträge, Prüfung', () => {
+  const c = quiz(chainQuestion(4)); const x = ctx(); const g = quizMode.start(c, x);
+  assert.deepEqual(quizMode.view(g, c, x, P('b')).chain, { words: 'time', step: 0, steps: 3 });
+  assert.equal(quizMode.view(g, c, x, P('b')).turn.playerId, 'a');
+  quizMode.act(g, c, x, gm, { type: 'open', index: 0 });
+  quizMode.act(g, c, x, P('a'), { type: 'answer', value: 0 });
+  assert.deepEqual(g.scores, { a: 0, b: 0, c: 0 }); // ohne Minuspunkte
+  quizMode.act(g, c, x, gm, { type: 'close' });
+  assert.equal(g.phase, 'reveal');
+  assert.equal(quizMode.deadline(g, c), null);
+  assert.equal(c.questions[0].settings.input, 'chain');
+  const bad = (content) => () => quiz({ content: { ...chainQuestion().content, ...content }, settings: { points: 50 } });
+  assert.throws(bad({ words: 'x' }), /Vergleich/);
+  assert.throws(bad({ entries: chainQuestion(3).content.entries }), /5 bis 21/);
+  assert.throws(bad({ entries: [{ label: 'A', number: 'viele' }, ...chainQuestion().content.entries] }), /Startpunkt braucht eine Zahl/);
+  assert.throws(() => quiz(options({ input: 'chain' })), /Antwortart/);
+});

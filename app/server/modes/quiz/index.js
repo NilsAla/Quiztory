@@ -2,20 +2,25 @@ import { UserError } from '../../errors.js';
 import { validate, LIMITS } from './validate.js';
 import { all } from './inputs/all.js';
 import { buzzer } from './inputs/buzzer.js';
+import { chain } from './inputs/chain.js';
 import { turns } from './inputs/turns.js';
 import * as generate from './generate.js';
+import { hints } from './hints.js';
+import { order } from './order.js';
 import { reveal } from './reveal.js';
 import { song } from './song.js';
 
-const inputs = { all, buzzer, turns };
+const inputs = { all, buzzer, turns, chain };
 const inputOf = (q) => inputs[q.settings.input];
 
 function begin(game, content, ctx, index) {
   const q = content.questions[index];
   Object.assign(game, { index, attempts: [] });
-  for (const key of ['answers', 'buzz', 'turn']) delete game[key];
+  for (const key of ['answers', 'buzz', 'turn', 'chain']) delete game[key];
   reveal.begin(game, q);
   song.begin(game, q);
+  hints.begin(game, q);
+  order.begin(game, q);
   inputOf(q).begin(game, q, ctx);
   game.phase = 'intro'; // Erst ankündigen, was für eine Frage kommt. Der Quizmaster gibt sie frei.
 }
@@ -60,6 +65,9 @@ function handle(game, content, ctx, actor, action) {
       return;
     case 'play':
       song.play(game, q, ctx);
+      return;
+    case 'hint':
+      hints.more(game, q);
       return;
     case 'skip':
       if (game.phase !== 'question' || !input.skip) throw new UserError('Das geht gerade nicht.');
@@ -156,10 +164,12 @@ export const quizMode = {
       question: { kind, ...(!secret && { text, options }), ...q.settings },
       hasImage: Boolean(q.content.image),
       song: song.view(game, q, ctx),
-      solution: showSolution ? (kind === 'options' ? q.content.correct : q.content.solution) : null,
+      solution: showSolution ? (kind === 'options' ? q.content.correct : kind === 'order' ? q.content.items : q.content.solution ?? null) : null,
       image: secret ? null : reveal.view(game, q),
       credit: (showSolution && q.content.image?.credit) || null, // der Dateiname könnte die Lösung verraten
       attempts: game.attempts,
+      hints: hints.view(game, q, viewer, secret),
+      order: order.view(game, q, secret),
       ...inputOf(q).view(game, q, ctx, viewer),
     };
   },

@@ -14,6 +14,7 @@ const keyOf = (s) => `${s.id}-${s.game.index}`;
 /** Ab hier darf der Quizmaster alles sehen, zum Bewerten muss er es sogar. */
 function settled(g) {
   if (g.phase === 'judging' || g.phase === 'reveal') return true;
+  if (g.chain) return false; // nach jedem Eintrag kommt der nächste
   if (g.question.input === 'all') return g.allAnswered;
   return Boolean(g.buzz) || g.turn?.answer != null || g.attempts.some((a) => a.reason !== 'skipped');
 }
@@ -22,7 +23,9 @@ export const covered = (s) => on && peeked !== keyOf(s) && !settled(s.game);
 
 /** Derselbe Zustand ohne alles, was die Lösung verrät. Vor der Frage gehört auch das Bild dazu. */
 export function withoutSpoilers(s) {
-  const { answers, image, ...game } = s.game;
+  const { answers, image, hints, chain, ...game } = s.game;
+  if (hints) game.hints = { ...hints, rest: [] };
+  if (chain) game.chain = chain.last ? chain : { ...chain, item: { ...chain.item, number: null } };
   return { ...s, game: { ...game, solution: null, credit: null, image: game.phase === 'intro' ? null : image } };
 }
 

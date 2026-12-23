@@ -3,9 +3,11 @@ import { config } from '../../config.js';
 import { UserError } from '../../errors.js';
 import { parseNumber } from './number.js';
 
-export const LIMITS = { questions: 200, text: 500, answer: 200, minOptions: 2, maxOptions: 6, points: 100_000, minSeconds: 5, maxSeconds: 60, minAnswer: 2, maxAnswer: 60, minSnippet: 1, maxSnippet: 30 };
+export const LIMITS = { questions: 200, text: 500, answer: 200, minOptions: 2, maxOptions: 6, points: 100_000, minSeconds: 5, maxSeconds: 60, minAnswer: 2, maxAnswer: 60, minSnippet: 1, maxSnippet: 30, minHints: 3, maxHints: 5, minOrder: 3, maxOrder: 6, minChain: 4, maxChain: 20 };
 // spoken: Antwort wird gesagt, der Quizmaster entscheidet. estimate: Zahl, der nächste Tipp gewinnt.
-export const KINDS = ['options', 'open', 'spoken', 'estimate'];
+// order: in die richtige Reihenfolge bringen. chain: reihum früher oder später.
+export const KINDS = ['options', 'open', 'spoken', 'estimate', 'order', 'chain'];
+export const WORDS = ['time', 'amount', 'size']; // früher/später, weniger/mehr, kleiner/größer
 const EFFECTS = ['none', 'top', 'bottom', 'left', 'right', 'blur'];
 export const INPUTS = ['all', 'buzzer', 'turns'];
 
@@ -19,6 +21,17 @@ function text(value, max, label) {
 function oneOf(value, allowed, label) {
   if (!allowed.includes(value)) throw new UserError(`${label} ist ungültig.`);
   return value;
+}
+
+function list(raw, min, max, label, what) {
+  const items = Array.isArray(raw) ? raw : [];
+  if (items.length < min || items.length > max) throw new UserError(`${label}${min} bis ${max} ${what} sind möglich.`);
+  return items;
+}
+
+function distinct(names, label) {
+  if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) throw new UserError(`${label}Ein Eintrag kommt doppelt vor.`);
+  return names;
 }
 
 function question(raw, i, { findImage, findSong }) {
@@ -42,6 +55,17 @@ function question(raw, i, { findImage, findSong }) {
       throw new UserError(`${label}Markiere die richtige Antwort.`);
     }
     content.correct = c.correct;
+  } else if (kind === 'order') {
+    content.items = distinct(list(c.items, LIMITS.minOrder, LIMITS.maxOrder, label, 'Einträge').map((item, n) => text(item, LIMITS.answer, `${label}Eintrag ${n + 1}`)), label);
+  } else if (kind === 'chain') {
+    content.words = oneOf(c.words, WORDS, `${label}Der Vergleich`);
+    content.entries = list(c.entries, LIMITS.minChain + 1, LIMITS.maxChain + 1, label, 'Einträge samt Startpunkt').map((entry, n) => {
+      const name = n ? `${label}Eintrag ${n}` : `${label}Der Startpunkt`;
+      const number = parseNumber(entry?.number);
+      if (number === null) throw new UserError(`${name} braucht eine Zahl, ohne Einheit.`);
+      return { label: text(entry.label, LIMITS.answer, name), number };
+    });
+    distinct(content.entries.map((entry) => entry.label), label);
   } else if (kind === 'estimate') {
     content.solution = parseNumber(c.solution);
     if (content.solution === null) throw new UserError(`${label}Die Lösung einer Schätzfrage muss eine Zahl sein, ohne Einheit.`);
@@ -65,12 +89,19 @@ function question(raw, i, { findImage, findSong }) {
   if (!Number.isInteger(s.points) || s.points < 1 || s.points > LIMITS.points) {
     throw new UserError(`${label}Punkte müssen zwischen 1 und ${LIMITS.points} liegen.`);
   }
-  const input = oneOf(s.input, INPUTS, `${label}Antwortart`);
+  const input = kind === 'chain' ? 'chain' : oneOf(s.input, INPUTS, `${label}Antwortart`);
   if (kind === 'spoken' && input === 'all') {
     throw new UserError(`${label}Mündlich geht nur mit Buzzer oder Reihum.`);
   }
   if (kind === 'estimate' && input !== 'all') {
     throw new UserError(`${label}Bei Schätzfragen antworten immer alle gleichzeitig.`);
+  }
+  if (kind === 'order' && input !== 'all') {
+    throw new UserError(`${label}Beim Sortieren antworten immer alle gleichzeitig.`);
+  }
+  if (c.hints) {
+    if (kind !== 'spoken' || input !== 'buzzer' || c.audio) throw new UserError(`${label}Tipps gehen nur mit Buzzer und mündlicher Antwort.`);
+    content.hints = list(c.hints, LIMITS.minHints, LIMITS.maxHints, label, 'Tipps').map((hint, n) => text(hint, LIMITS.answer, `${label}Tipp ${n + 1}`));
   }
   let snippetSeconds;
   if (c.audio) {

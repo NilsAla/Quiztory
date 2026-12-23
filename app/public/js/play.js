@@ -1,4 +1,5 @@
 import { api, busy, formatNumber, h, LETTERS, mount } from './common.js';
+import { chainBoard, chainButtons, chainNews, chainTotal, hintBoard, orderList, orderPicker, orderResult, signed } from './boards.js';
 import { intro } from './intro.js';
 import { credit, picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
@@ -40,6 +41,7 @@ function canAnswer(s) {
   if (g.phase !== 'question' || g.question.kind === 'spoken') return false;
   if (g.question.input === 'buzzer') return g.buzz?.playerId === s.me && g.buzz.answer === null;
   if (s.paused) return false;
+  if (g.chain) return g.turn?.playerId === s.me;
   if (g.question.input === 'turns') return g.turn?.playerId === s.me && g.turn.answer === null;
   return !g.answers.length || g.question.editable;
 }
@@ -49,19 +51,29 @@ function statusLine(s) {
   const q = g.question;
   const mine = g.attempts.find((a) => a.playerId === s.me);
 
+  const worth = g.hints?.worth ?? q.points;
+
+  if (g.phase === 'reveal' && g.chain) {
+    const { right, total, points } = chainTotal(g, s.me);
+    return total ? h('p.status', { class: points > 0 ? 'good' : '' }, `${right} von ${total} richtig${points ? `, ${signed(points)}` : ''}`) : h('p.status', 'Aufgelöst');
+  }
+  if (g.phase === 'reveal' && q.kind === 'order') {
+    const own = g.answers.find((a) => a.playerId === s.me);
+    return own ? h('p.status', { class: own.points > 0 ? 'good' : 'bad' }, orderResult(own, g.solution.length)) : h('p.status', 'Aufgelöst');
+  }
   if (g.phase === 'reveal') {
     const won = q.input === 'all' ? g.answers.find((a) => a.playerId === s.me)?.correct : mine?.reason === 'correct';
     const tried = q.input === 'all' ? g.answers.some((a) => a.playerId === s.me) : mine && mine.reason !== 'skipped';
     if (q.kind === 'estimate' && tried) {
       return won ? h('p.status.good', `Am nächsten dran! +${q.points}`) : h('p.status.bad', 'Jemand war näher dran');
     }
-    if (won) return h('p.status.good', `Richtig! +${q.points}`);
-    if (tried) return h('p.status.bad', q.penalty ? `Leider falsch, −${q.points}` : 'Leider falsch');
+    if (won) return h('p.status.good', `Richtig! +${worth}`);
+    if (tried) return h('p.status.bad', q.penalty && !g.hints ? `Leider falsch, −${q.points}` : 'Leider falsch');
     return h('p.status', 'Aufgelöst');
   }
   if (g.phase === 'judging') return h('p.status', s.trial ? 'Vergleich deine Antwort mit der Lösung' : 'Der Quizmaster bewertet die Antworten');
   if (q.input === 'all') {
-    if (!g.answers.length) return h('p.status', q.kind === 'estimate' ? 'Was schätzt du?' : 'Was meinst du?');
+    if (!g.answers.length) return h('p.status', { estimate: 'Was schätzt du?', order: 'Wie ist die Reihenfolge?' }[q.kind] ?? 'Was meinst du?');
     return h('p.status.good', q.editable ? 'Abgegeben. Du kannst noch ändern.' : 'Abgegeben');
   }
   if (q.input === 'buzzer') {
@@ -73,6 +85,7 @@ function statusLine(s) {
     if (g.song?.playing) return h('p.status', 'Hör gut hin!');
     return h('p.status', g.attempts.length ? 'Der Buzzer ist wieder frei!' : 'Wer weiß es?');
   }
+  if (g.chain?.last) return chainNews(s);
   if (g.turn?.answer != null) return h('p.status', `${nameOf(s, g.turn.playerId)}: ${show(q, g.turn.answer)}${verdict(s)}`);
   return g.turn?.playerId === s.me ? h('p.status.good', q.kind === 'spoken' ? 'Du bist dran! Sag deine Antwort.' : 'Du bist dran!') : h('p.status', `${nameOf(s, g.turn?.playerId)} ist dran`);
 }
@@ -83,6 +96,14 @@ function answerArea(s) {
   const enabled = canAnswer(s);
   const mine = g.answers?.find((a) => a.playerId === s.me)?.value;
 
+  if (g.chain) return g.phase !== 'reveal' && chainButtons(s, enabled, (value) => room.send('answer', { value }));
+  if (q.kind === 'order') {
+    const { items } = g.order;
+    const own = mine?.map((i) => items[i]);
+    if (g.phase === 'reveal') return orderList(g.solution, own);
+    if (!enabled) return own && orderList(own);
+    return orderPicker({ key: `${g.index}|${items.join('|')}`, items, sent: mine, redraw: room.redraw, send: (value) => room.send('answer', { value }) });
+  }
   if (q.kind === 'options') {
     const myTry = g.attempts.find((a) => a.playerId === s.me)?.value;
     const tried = new Set(g.attempts.filter((a) => a.reason === 'wrong').map((a) => a.value));
@@ -168,7 +189,7 @@ function draw(s) {
     return;
   }
   const g = s.game;
-  const compact = g.question.options && (g.question.options.length > 4 || g.image || g.question.input === 'buzzer');
+  const compact = g.question.options && (g.question.options.length > 4 || g.image || g.question.input === 'buzzer') || g.hints || (g.order && g.order.items.length > 4);
   const layout = `${compact ? 'compact' : ''} ${g.image ? 'with-picture' : ''} split`;
   mount(app,
     h('header.top.playing',
@@ -184,7 +205,9 @@ function draw(s) {
         h('div.prompt',
           h('h1.question-text', g.question.text),
           picture(s.code, g),
-          credit(g.credit)),
+          credit(g.credit),
+          hintBoard(g),
+          chainBoard(s)),
         h('div.reply',
           h('div.live-line', { 'aria-live': 'polite' }, statusLine(s)),
           timer(s),

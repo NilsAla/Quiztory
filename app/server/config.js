@@ -27,6 +27,8 @@ export const config = {
 
   song: { leadMs: 800 }, // Zeit zum Laden, bevor ein Ausschnitt losgeht
 
+  chain: { pauseMs: 2600 }, // so lange bleibt die aufgedeckte Zahl bei "Früher oder später" stehen
+
   ai: {
     perHour: 20, // Quizze je Account und Stunde, schützt vor Überraschungen bei Kontingent und Kosten
     imagesPerHour: 40, // einzelne Bilder je Account und Stunde, jedes kostet ein paar Cent

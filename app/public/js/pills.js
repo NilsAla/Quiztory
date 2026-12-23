@@ -24,9 +24,10 @@ export function picked(s, i) {
 /** Alles, was zu keiner Option gehört: Texte, mündliche Antworten, abgelaufene Zeit. */
 export function notes(s, extra = () => null) {
   const { answers = [], attempts, question } = s.game;
+  if (question.kind === 'order' && s.game.phase !== 'reveal') return false; // vorher sagt die Reihenfolge nichts
   const words = { timeout: 'hat nicht geantwortet', skipped: 'wurde übersprungen', correct: 'lag richtig', wrong: 'lag falsch' };
   const rows = [
-    ...answers.map((a) => ({ ...a, mark: a.correct ? 'ok' : a.correct === null || question.kind === 'estimate' ? null : 'no' })),
+    ...answers.map((a) => ({ ...a, mark: a.correct ? 'ok' : a.correct === null || ['estimate', 'order'].includes(question.kind) ? null : 'no' })),
     ...attempts.map((a) => ({ ...a, mark: a.reason === 'correct' ? 'ok' : a.reason === 'wrong' ? 'no' : null })),
   ].filter((a) => question.kind !== 'options' || a.value === null);
   const estimate = question.kind === 'estimate';
@@ -35,6 +36,7 @@ export function notes(s, extra = () => null) {
   if (solved) rows.sort((a, b) => distance(a) - distance(b));
   const text = (a) => {
     if (a.value === null) return words[a.reason];
+    if (question.kind === 'order') return `${a.right} von ${s.game.solution.length} richtig${a.points ? `, +${a.points}` : ''}`;
     if (!estimate) return `„${a.value}“`;
     const off = solved && Number(distance(a).toPrecision(12));
     return solved ? `${formatNumber(a.value)} (${off ? `${formatNumber(off)} daneben` : 'genau richtig'})` : formatNumber(a.value);

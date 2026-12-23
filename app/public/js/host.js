@@ -1,4 +1,5 @@
 import { api, busy, formatNumber, h, INPUT_NAMES, LETTERS, mount, plural, toast } from './common.js';
+import { chainBoard, chainNews, hintBoard, orderList } from './boards.js';
 import { covered, coveredSolution, guessToggle, withoutSpoilers } from './guess.js';
 import { intro } from './intro.js';
 import { credit, picture } from './picture.js';
@@ -119,11 +120,16 @@ function control(s) {
   }
   if (q.input === 'buzzer') {
     if (g.song?.count === 0) return [h('p.status', 'Buzzer sind gesperrt, bis der Song läuft'), close('Auflösen')];
+    if (!g.buzz && g.hints && g.hints.nextWorth !== null) {
+      return [h('p.status', g.attempts.length ? 'Buzzer ist wieder frei' : 'Buzzer ist frei'),
+        h('div.actions', h('button.btn.primary', { id: 'hint', onclick: () => room.send('hint') }, `Nächster Tipp (dann ${plural(g.hints.nextWorth, 'Punkt', 'Punkte')})`), close('Auflösen'))];
+    }
     if (!g.buzz) return [h('p.status', g.attempts.length ? 'Buzzer ist wieder frei' : 'Buzzer ist frei'), close('Auflösen')];
     if (q.kind === 'spoken') return [h('p.status', pill(s, g.buzz.playerId), ' hat gebuzzert. Stimmt die Antwort?'), g.buzz.endsAt != null && countdown(g.buzz), judge(g.buzz.playerId)];
     if (g.buzz.answer === null) return [h('p.status', pill(s, g.buzz.playerId), ' hat gebuzzert'), countdown(g.buzz)];
     return [h('p.status', pill(s, g.buzz.playerId), ' sagt: ', show(q, g.buzz.answer)), judge(g.buzz.playerId)];
   }
+  if (g.chain?.last) return [chainNews(s), close('Auflösen')];
   if (g.turn?.answer != null) return [h('p.status', pill(s, g.turn.playerId), ' sagt: ', show(q, g.turn.answer)), judge(g.turn.playerId)];
   return [
     h('p.status', pill(s, g.turn.playerId), ' ist dran'),
@@ -152,8 +158,11 @@ const text = (state) => {
         h('span.badge', LETTERS[i]),
         h('span.option-text', o, i === g.solution && h('span.right-tag', 'Richtig')),
         picked(s, i)))),
+    hintBoard(g),
+    chainBoard(s),
+    q.kind === 'order' && (g.solution ? orderList(g.solution) : h('ul.order-list', g.order.items.map((item) => h('li', h('span.option-text', item))))),
     secret ? coveredSolution(s, redraw)
-      : q.kind !== 'options' && h('p.solution', 'Lösung: ', h('strong', q.kind === 'estimate' ? formatNumber(g.solution) : g.solution)),
+      : !['options', 'order', 'chain'].includes(q.kind) && h('p.solution', 'Lösung: ', h('strong', q.kind === 'estimate' ? formatNumber(g.solution) : g.solution)),
   ];
 };
 
@@ -163,7 +172,7 @@ function question(s) {
   const q = g.question;
   return h('section.card.stage',
     h('div.stage-head',
-      h('p.muted', g.phase === 'intro' ? 'Das sehen gerade alle:' : `${INPUT_NAMES[q.input]} · ${q.points} Punkte${q.penalty ? ', falsch kostet Punkte' : ''}`),
+      h('p.muted', g.phase === 'intro' ? 'Das sehen gerade alle:' : `${INPUT_NAMES[q.input]} · ${g.hints?.worth ?? q.points} Punkte${g.chain ? ' pro Antwort' : ''}${q.penalty ? ', falsch kostet Punkte' : ''}`),
       guessToggle(redraw)),
     g.phase === 'intro'
       ? [intro(s), h('div.preview', h('p.muted', 'Nur du siehst schon die Frage:'), text(s)), songPanel(s)]

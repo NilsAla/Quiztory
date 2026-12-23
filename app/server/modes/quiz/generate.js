@@ -1,5 +1,6 @@
 // Was die KI für ein Quiz wissen muss und wie aus ihrer Antwort echte Fragen werden.
 import { UserError } from '../../errors.js';
+import { WORDS } from './validate.js';
 
 const LEVELS = {
   kids: 'Kinder im Grundschulalter',
@@ -18,6 +19,9 @@ const KINDS = {
   options: '"options": Multiple Choice. "answer" ist die richtige Antwort, "wrong" enthält genau drei falsche, aber glaubwürdige Antworten in ähnlicher Länge.',
   estimate: '"estimate": Schätzfrage mit einer Zahl als Lösung in "number". Die Einheit steht in der Frage (z. B. "in Metern"). Die Zahl muss belegbar und zeitlich stabil sein und darf nicht leicht zu wissen sein.',
   buzzer: '"buzzer": Wer zuerst drückt, sagt die Antwort laut. "answer" ist kurz und eindeutig, am besten ein Name oder Begriff.',
+  hints: '"hints": Etwas wird Tipp für Tipp beschrieben, wer es zuerst errät, buzzert. "answer" ist das Gesuchte (Person, Ort, Ding, Werk). "hints" enthält genau fünf kurze Tipps vom sehr schweren zum sehr leichten, jeder für sich wahr, keiner nennt die Lösung. "question" fragt nur nach der Art, z. B. "Welche Person wird gesucht?".',
+  order: '"order": Dinge in die richtige Reihenfolge bringen. "sorted" enthält genau fünf kurze Einträge, schon richtig sortiert und ohne die Werte dahinter. Die Reihenfolge ist eindeutig, die Werte liegen klar auseinander. "question" nennt die Richtung, z. B. "Sortiere vom ältesten zum neuesten".',
+  chain: '"chain": Reihum wird geraten, ob ein Eintrag früher oder später, weniger oder mehr, kleiner oder größer ist als der davor. "entries" enthält genau 13 Einträge mit kurzem "label" und belegbarer Zahl in "number", in bunt gemischter Reihenfolge, nie sortiert, keine zwei gleichen Zahlen. "compare" ist "time" bei Jahreszahlen, "amount" bei Mengen, "size" bei Maßen. "question" nennt, worum es geht, samt Einheit, z. B. "Wann ist der Film erschienen?".',
 };
 export const GENERATE_LIMITS = { topic: 500, minCount: 3, maxCount: 30 };
 
@@ -75,6 +79,12 @@ export function request(wishes) {
   const fields = {
     type: { type: 'string', enum: wishes.kinds },
     question: text, answer: text, wrong: { type: 'array', items: text }, number: { type: 'number' },
+    ...(wishes.kinds.includes('hints') && { hints: { type: 'array', items: text } }),
+    ...(wishes.kinds.includes('order') && { sorted: { type: 'array', items: text } }),
+    ...(wishes.kinds.includes('chain') && {
+      compare: { type: 'string', enum: WORDS },
+      entries: { type: 'array', items: { type: 'object', required: ['label', 'number'], properties: { label: text, number: { type: 'number' } } } },
+    }),
     article: text, pictureIsQuestion: { type: 'boolean' },
   };
   const schema = {
@@ -99,8 +109,13 @@ function shuffle(list) {
 export function toQuestion(raw, image) {
   const base = { text: raw.question, ...(image && { image: { id: image.id } }) };
   const settings = { points: 100, input: 'all' };
-  if (image) settings.effect = { type: raw.type === 'buzzer' && raw.pictureIsQuestion ? 'blur' : 'none', seconds: 20 };
+  if (image) settings.effect = { type: ['buzzer', 'hints'].includes(raw.type) && raw.pictureIsQuestion ? 'blur' : 'none', seconds: 20 };
   if (raw.type === 'estimate') return { content: { ...base, kind: 'estimate', solution: raw.number }, settings };
+  if (raw.type === 'order') return { content: { ...base, kind: 'order', items: raw.sorted }, settings };
+  if (raw.type === 'chain') return { content: { ...base, kind: 'chain', words: raw.compare, entries: raw.entries }, settings: { ...settings, points: 50 } };
+  if (raw.type === 'hints') {
+    return { content: { ...base, kind: 'spoken', solution: raw.answer, hints: raw.hints }, settings: { ...settings, input: 'buzzer', answerSeconds: 10 } };
+  }
   if (raw.type === 'buzzer') {
     return { content: { ...base, kind: 'spoken', solution: raw.answer }, settings: { ...settings, input: 'buzzer', answerSeconds: 10 } };
   }

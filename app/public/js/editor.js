@@ -1,6 +1,7 @@
 import { api, busy, formatNumber, h, INPUT_NAMES, LETTERS, mount, toast } from './common.js';
 import { icon } from './icons.js';
 import { ask, chips, header, menu, notice, showImage, slider, toggle } from './ui.js';
+import { chainFields, hintFields, missingInList, orderFields } from './lists.js';
 import { credit } from './picture.js';
 import { uploadImage, uploadSong } from './upload.js';
 
@@ -18,6 +19,7 @@ let extrasId = null;        // Frage mit aufgeklappten Einstellungen
 let popping = '';           // was beim nächsten Zeichnen aufpoppen soll: 'all' oder 'last'
 const songs = new Set();    // Song-Fragen, auch solange die MP3 noch fehlt
 const parked = new Map();   // Song einer Frage, die gerade eine andere Art ist, falls man sich nur vertippt hat
+const parkedHints = new Map(); // dasselbe für Tipps
 const uploads = new Map();  // laufende Uploads und KI-Bilder: id -> Text
 const prompts = new Map();  // Beschreibung fürs KI-Bild je Frage, zum Nachbessern
 let paintId = null;         // Frage, bei der das Feld für ein KI-Bild offen ist
@@ -25,7 +27,10 @@ let aiReady = null;         // Schlüssel hinterlegt? null: noch nicht gefragt
 
 const TYPES = [
   ['options', 'Auswahl', '🔠'], ['open', 'Eintippen', '✍️'], ['spoken', 'Mündlich', '🎤'], ['estimate', 'Schätzen', '🎯'], ['song', 'Song', '🎸'],
+  ['hints', 'Hinweise', '🕵️'], ['chain', 'Früher / Später', '⏳'], ['order', 'Sortieren', '🔢'],
 ];
+const FIXED = ['song', 'estimate', 'hints', 'chain', 'order']; // hier steht schon fest, wer antwortet
+const STARTERS = { song: 'Wie heißt dieser Song?', hints: 'Wer oder was wird gesucht?' };
 const WHO = [['all', 'Alle gleichzeitig', '👥'], ['buzzer', 'Buzzer', '🔴'], ['turns', 'Reihum', '🔁']];
 const HINTS = {
   all: 'Alle antworten verdeckt, du löst auf.',
@@ -33,6 +38,9 @@ const HINTS = {
   turns: 'Einer ist dran. Liegt er falsch, bekommt der Nächste dieselbe Frage.',
   spoken: 'Die Antwort wird laut gesagt, du tippst auf richtig oder falsch.',
   estimate: 'Alle tippen verdeckt eine Zahl. Wer am nächsten dran ist, bekommt die Punkte.',
+  hints: 'Du deckst Tipp für Tipp auf. Wer früher buzzert, bekommt mehr Punkte. Wer falsch liegt, ist raus.',
+  chain: 'Reihum bekommt jeder einen Eintrag und muss sagen, ob er vor oder nach dem letzten liegt. Punkte gibt es pro richtiger Antwort.',
+  order: 'Alle bringen dieselbe gemischte Liste in die richtige Reihenfolge. Punkte gibt es für jeden richtigen Platz.',
   song: 'Du spielst den Song Stück für Stück an. Wer ihn erkennt, buzzert und sagt es laut.',
 };
 const EFFECTS = [
@@ -46,7 +54,7 @@ const NO_LIMIT = 61;
 
 const emoji = (list) => list.map(([value, label, symbol]) => [value, label, h('span.emoji', { 'aria-hidden': 'true' }, symbol)]);
 const isSong = (q) => Boolean(q.content.audio) || songs.has(q.id);
-const typeOf = (q) => (isSong(q) ? 'song' : q.content.kind);
+const typeOf = (q) => (isSong(q) ? 'song' : q.content.hints ? 'hints' : q.content.kind);
 const typeInfo = (q) => TYPES.find(([key]) => key === typeOf(q));
 
 function touch() {
@@ -64,20 +72,36 @@ const change = (fn, redraw = false) => (e) => {
 /** Nicht jede Frageart passt zu jeder Eingabeart. */
 function setType(q, type) {
   const { content: c, settings: s } = q;
+  const before = typeOf(q);
+  if (c.text === STARTERS[before]) c.text = ''; // Vorschlag der alten Art
+  if (c.hints) parkedHints.set(q.id, c.hints);
+  delete c.hints;
   if (type === 'song') {
     songs.add(q.id);
     if (parked.has(q.id)) c.audio = parked.get(q.id);
     c.kind = 'spoken';
     Object.assign(s, { input: 'buzzer', snippetSeconds: s.snippetSeconds ?? 5, fromStart: s.fromStart ?? false, answerSeconds: 10 });
-    c.text ||= 'Wie heißt dieser Song?';
+    c.text ||= STARTERS.song;
     return;
   }
   songs.delete(q.id);
   if (c.audio) parked.set(q.id, c.audio);
   delete c.audio;
-  c.kind = type;
+  c.kind = type === 'hints' ? 'spoken' : type;
+  c.text ||= STARTERS[type] ?? '';
   delete s.answerSeconds; // Eintippen braucht mehr Zeit als Antippen
-  if (type === 'estimate') s.input = 'all';
+  if (type === 'hints') {
+    c.hints = parkedHints.get(q.id) ?? ['', '', ''];
+    Object.assign(s, { input: 'buzzer', answerSeconds: 10 });
+  }
+  if (type === 'order') c.items ??= ['', '', '', ''];
+  if (type === 'chain') {
+    c.words ??= 'time';
+    c.entries ??= Array.from({ length: 7 }, () => ({ label: '', number: '' }));
+    if (before !== 'chain' && s.points === 100) s.points = 50; // zählt pro Antwort, und Raten trifft jedes zweite Mal
+  } else if (before === 'chain' && s.points === 50) s.points = 100;
+  if (type === 'estimate' || type === 'order') s.input = 'all';
+  if (type !== 'chain' && s.input === 'chain') s.input = 'all';
   if (type === 'spoken' && s.input === 'all') s.input = 'buzzer';
 }
 
@@ -86,7 +110,7 @@ function addQuestion(type) {
   const q = {
     id: uid(),
     content: { kind: 'options', text: '', options: ['', '', '', ''], correct: null, solution: '' },
-    settings: { effect: { type: 'top', seconds: 20 }, input: last?.settings.input ?? 'all', points: last?.settings.points ?? 100, penalty: false, editable: false },
+    settings: { effect: { type: 'top', seconds: 20 }, input: last && !FIXED.includes(typeOf(last)) ? last.settings.input : 'all', points: last && typeOf(last) !== 'chain' ? last.settings.points : 100, penalty: false, editable: false },
   };
   if (type === 'song') { // Songs sollen meist alle gleich laufen
     const { snippetSeconds, fromStart } = quiz.content.questions.findLast(isSong)?.settings ?? {};
@@ -112,6 +136,8 @@ function missing(q) {
     if (c.options.some((o) => !o.trim())) return 'Eine Antwort ist noch leer';
     return c.correct === null && 'Welche Antwort stimmt?';
   }
+  const gap = missingInList(c);
+  if (gap || c.kind === 'order' || c.kind === 'chain') return gap;
   return !String(c.solution ?? '').trim() && 'Die Lösung fehlt noch';
 }
 
@@ -357,7 +383,8 @@ function extras(q, k) {
   const { content: c, settings: s } = q;
   const open = extrasId === q.id;
   const seconds = s.answerSeconds ?? ANSWER_SECONDS[c.kind];
-  const summary = [`${s.points || 0} Punkte`, s.input === 'buzzer' && (seconds ? `${seconds} s zum Antworten` : 'ohne Zeitlimit'), s.penalty && s.input !== 'all' && 'Minuspunkte', s.editable && s.input === 'all' && 'änderbar'];
+  const chain = c.kind === 'chain';
+  const summary = [`${s.points || 0} Punkte${chain ? ' pro Antwort' : ''}`, !chain && s.input === 'buzzer' && (seconds ? `${seconds} s zum Antworten` : 'ohne Zeitlimit'), s.penalty && s.input !== 'all' && 'Minuspunkte', s.editable && s.input === 'all' && 'änderbar'];
   const spoken = c.kind === 'spoken';
   const points = h('input', { id: `${k}-points`, type: 'number', min: 1, max: 100000, step: 1, value: s.points, inputMode: 'numeric', oninput: change((t) => { s.points = t.valueAsNumber; }) });
   const step = (by, label, symbol) => h('button.btn', { type: 'button', 'aria-label': label, onclick: change(() => { s.points = Math.max(1, Math.round(((s.points || 0) + by) / 50) * 50 || 1); points.value = s.points; }) }, symbol);
@@ -365,7 +392,7 @@ function extras(q, k) {
     h('button.extras-toggle', { type: 'button', id: `${k}-extras`, 'aria-expanded': String(open), onclick: () => { extrasId = open ? null : q.id; draw(); } },
       icon('settings'), h('span', summary.filter(Boolean).join(' · ')), icon('chevron')),
     open && h('div.box',
-      h('div.field', h('label', { for: `${k}-points` }, 'Punkte'), h('div.stepper', step(-50, 'Weniger Punkte', '−'), points, step(50, 'Mehr Punkte', '+'))),
+      h('div.field', h('label', { for: `${k}-points` }, chain ? 'Punkte pro richtiger Antwort' : c.hints ? 'Punkte beim ersten Tipp' : 'Punkte'), h('div.stepper', step(-50, 'Weniger Punkte', '−'), points, step(50, 'Mehr Punkte', '+'))),
       s.input === 'buzzer' && slider({
         id: `${k}-time`, label: 'Zeit zum Antworten nach dem Buzzern', min: 2, max: spoken ? NO_LIMIT : 60, value: seconds || NO_LIMIT,
         text: (n) => (n === NO_LIMIT ? 'Kein Limit' : `${n} Sekunden`), left: '2 s', right: spoken ? 'kein Limit' : '60 s',
@@ -385,15 +412,16 @@ function questionBody(q, k) {
       onchange: (v) => { setType(q, v); popping = 'all'; touch(); draw(); },
     })),
     h('div.who',
-      !['song', 'estimate'].includes(type) && chips({
+      !FIXED.includes(type) && chips({
         id: `${k}-input`, label: 'Wer antwortet?', options: emoji(WHO.filter(([key]) => type !== 'spoken' || key !== 'all')), value: s.input,
         onchange: (v) => { s.input = v; touch(); draw(); },
       }),
       h('p.hint', HINTS[type] ?? HINTS[s.input])),
     type === 'song' && songPart(q, k),
-    h('textarea.q-text', { id: `${k}-text`, rows: 2, maxLength: 500, value: c.text, placeholder: 'Schreib deine Frage …', 'aria-label': 'Frage', oninput: change((t) => { c.text = t.value; }) }),
+    h('textarea.q-text', { id: `${k}-text`, rows: 2, maxLength: 500, value: c.text, placeholder: { chain: 'Wer ist wann gestorben?', order: 'Sortiere vom ältesten zum neuesten' }[type] ?? 'Schreib deine Frage …', 'aria-label': 'Frage', oninput: change((t) => { c.text = t.value; }) }),
     picturePart(q, k),
-    c.kind === 'options' ? optionFields(q, k) : solutionField(q, k),
+    type === 'hints' && hintFields(c, k, change),
+    c.kind === 'options' ? optionFields(q, k) : c.kind === 'order' ? orderFields(c, k, change) : c.kind === 'chain' ? chainFields(c, k, change) : solutionField(q, k),
     extras(q, k));
 }
 
@@ -411,7 +439,7 @@ function questionCard(q, i) {
         h('span.q-num', String(i + 1)),
         h('span.q-info',
           h('strong', open ? `Frage ${i + 1}` : c.text.trim() || 'Neue Frage'),
-          !open && (problem ? h('span.muted.todo', problem) : h('span.muted', `${symbol} ${name}`, !['song', 'estimate'].includes(type) && ` · ${INPUT_NAMES[s.input]}`, ` · ${s.points || 0} Punkte`))),
+          !open && (problem ? h('span.muted.todo', problem) : h('span.muted', `${symbol} ${name}`, !FIXED.includes(type) && ` · ${INPUT_NAMES[s.input]}`, ` · ${s.points || 0} Punkte`))),
         c.image && !open && h('img.q-thumb', { src: `/api/images/${c.image.id}`, alt: '' }),
         icon('chevron')),
       menu(`${k}-menu`, `Mehr zu Frage ${i + 1}`, [
