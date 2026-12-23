@@ -333,3 +333,8 @@ Quiztory bekommt das Buzzer-Logo aus `app/public/logo.jpg`.
 ## D057 – Schrift Fredoka (23.12.2026)
 Die ganze Oberfläche nutzt Fredoka, passend zum Logo. Die Schrift liegt
 auf dem eigenen Server, es wird nichts von Google nachgeladen.
+
+## D058 – Eigene Punkte im Kasten (23.12.2026)
+Die eigenen Punkte stehen in einem Kasten "Deine Punkte" rechts oben
+neben der Rangliste, damit sie nicht wie der Wert der Frage wirken.
+Ersetzt den Platz oben links aus D052.

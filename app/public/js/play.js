@@ -1,4 +1,4 @@
-import { api, busy, formatNumber, h, LETTERS, mount, plural } from './common.js';
+import { api, busy, formatNumber, h, LETTERS, mount } from './common.js';
 import { intro } from './intro.js';
 import { credit, picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
@@ -160,8 +160,9 @@ function draw(s) {
   const layout = `${compact ? 'compact' : ''} ${g.image ? 'with-picture' : ''} split`;
   mount(app,
     h('header.top.playing',
-      h('div.where', h('span', `Frage ${g.index + 1} von ${g.total}`), h('span.my-score', plural(s.players.find((p) => p.id === s.me).score, 'Punkt', 'Punkte'))),
+      h('div.where', h('span', 'Frage '), h('strong', `${g.index + 1} von ${g.total}`)),
       themeButton(),
+      h('div.my-score', h('span', 'Deine Punkte '), h('strong', formatNumber(s.players.find((p) => p.id === s.me).score))),
       ranking(s),
       progress(g.index, g.total)),
     s.paused && h('p.paused', { role: 'status' }, 'Pause: Der Quizmaster ist gerade weg'),
