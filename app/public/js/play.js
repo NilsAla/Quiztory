@@ -96,7 +96,10 @@ function answerArea(s) {
   }
   const estimate = q.kind === 'estimate';
   const text = (value) => (estimate ? formatNumber(value) : value);
-  if (g.phase === 'reveal') return h('p.solution', 'Lösung: ', h('strong', text(g.solution)));
+  if (g.phase === 'reveal') {
+    const solution = String(text(g.solution));
+    return h('p.solution.big', { class: solution.length > 60 ? 'longest' : solution.length > 14 ? 'long' : '' }, h('span', 'Lösung'), h('strong', solution));
+  }
   if (!enabled) return mine !== undefined && h('p.solution.mine', 'Deine Antwort: ', h('strong', text(mine)));
 
   const input = h('input', {
