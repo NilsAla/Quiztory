@@ -23,6 +23,14 @@ export function trialBar(s, room) {
 
   if (g.quick) return bar(button('step', g.quick.step + 1 < g.quick.steps ? 'Nächste Frage' : 'Fertig', () => lead('step', { step: g.quick.step })), h('p.muted', 'Abgestimmt wird erst mit mehreren Spielern.'));
 
+  if (g.doodle) {
+    if (g.doodle.stage === 'ready') return null; // los geht es oben
+    const { stage, step, steps } = g.doodle;
+    return bar(
+      stage === 'draw' ? button('close', 'Fertig', () => lead('close')) : button('step', step + 1 < steps ? 'Nächstes Bild' : 'Zur Übersicht', () => lead('step', { step })),
+      stage !== 'draw' && h('p.muted', 'Geraten wird erst mit mehreren Spielern.'));
+  }
+
   const own = g.answers?.find((a) => a.playerId === s.me);
   if (g.phase === 'judging' && !own) return bar(button('close', 'Auflösen', () => lead('close')));
 

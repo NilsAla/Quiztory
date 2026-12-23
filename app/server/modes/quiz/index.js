@@ -3,6 +3,7 @@ import { validate, LIMITS } from './validate.js';
 import { all } from './inputs/all.js';
 import { buzzer } from './inputs/buzzer.js';
 import { chain } from './inputs/chain.js';
+import { doodle } from './inputs/doodle.js';
 import { quickfire } from './inputs/quickfire.js';
 import { turns } from './inputs/turns.js';
 import * as generate from './generate.js';
@@ -11,13 +12,13 @@ import { order } from './order.js';
 import { reveal } from './reveal.js';
 import { song } from './song.js';
 
-const inputs = { all, buzzer, turns, chain, quickfire };
+const inputs = { all, buzzer, turns, chain, quickfire, doodle };
 const inputOf = (q) => inputs[q.settings.input];
 
 function begin(game, content, ctx, index) {
   const q = content.questions[index];
   Object.assign(game, { index, attempts: [] });
-  for (const key of ['answers', 'buzz', 'turn', 'chain', 'quick']) delete game[key];
+  for (const key of ['answers', 'buzz', 'turn', 'chain', 'quick', 'doodle']) delete game[key];
   reveal.begin(game, q);
   song.begin(game, q);
   hints.begin(game, q);
@@ -114,6 +115,13 @@ export const quizMode = {
     if (game.over) return;
     reveal.sync(game, current(game, content), ctx);
     song.sync(game, current(game, content), ctx);
+    inputOf(current(game, content)).sync?.(game, current(game, content), ctx);
+  },
+
+  /** Kleinteiliges, das sofort an alle geht, ohne den Rundenzustand zu verschicken: die Zeichnung bei Doodle. */
+  live(game, content, playerId, action) {
+    if (action?.type !== 'draw') return undefined;
+    return (!game.over && inputOf(current(game, content)).draw?.(game, playerId, action)) || null;
   },
 
   deadline(game, content) {

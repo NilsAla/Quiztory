@@ -6,6 +6,7 @@ import { intro } from './intro.js';
 import { credit, picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
+import { doodleBoard, doodleLive, doodleOutcome, doodleState } from './doodle.js';
 import { quickBoard } from './quick.js';
 import { follow, soundReady, unlock } from './sound.js';
 import { icon } from './icons.js';
@@ -131,6 +132,14 @@ function control(s) {
     const open = s.players.filter((p) => !g.quick.voted.includes(p.id));
     return [open.length ? h('p.status.waiting', 'Es fehlen noch', h('span.pills', open.map((p) => pill(s, p.id)))) : h('p.status.ready', 'Alle haben abgestimmt'), close('Auflösen', !open.length)];
   }
+  if (g.doodle) {
+    const { stage, step, steps } = g.doodle;
+    const next = (label, primary) => h('button.btn', { id: 'step', class: primary ? 'primary' : '', onclick: () => room.send('step', { step }) }, label);
+    if (stage === 'done') return [doodleOutcome(s), next(step + 1 < steps ? 'Der Nächste zeichnet' : 'Zur Übersicht', true)];
+    if (stage === 'ready') return [h('p.status', pill(s, g.turn.playerId), ' sieht sich das Wort an'), next('Überspringen')];
+    if (g.buzz) return [h('p.status', pill(s, g.buzz.playerId), ' hat gebuzzert. Stimmt die Antwort?'), judge(g.buzz.playerId)];
+    return [h('p.status', pill(s, g.turn.playerId), ' zeichnet'), close('Auflösen')];
+  }
   if (q.input === 'buzzer') {
     if (g.song?.count === 0) return [h('p.status', 'Buzzer sind gesperrt, bis der Song läuft'), close('Auflösen')];
     if (!g.buzz && g.hints && g.hints.nextWorth !== null) {
@@ -174,8 +183,9 @@ const text = (state) => {
     hintBoard(g),
     chainBoard(s),
     quickBoard(s),
+    g.phase !== 'intro' && doodleBoard(s),
     q.kind === 'order' && (g.solution ? orderList(g.solution) : h('ul.order-list', g.order.items.map((item) => h('li', h('span.option-text', item))))),
-    secret ? coveredSolution(s, redraw)
+    g.doodle && g.phase === 'reveal' ? null : secret ? coveredSolution(s, redraw)
       : !['options', 'order', 'chain', 'quickfire'].includes(q.kind) && h('p.solution', 'Lösung: ', h('strong', q.kind === 'estimate' ? formatNumber(g.solution) : g.solution)),
   ];
 };
@@ -227,5 +237,5 @@ busy(async () => {
   if (!user) { location.href = '/'; return; }
   const mine = (await api('GET', '/api/rounds')).some((r) => r.code === code);
   if (!mine) return message('Diese Runde gibt es nicht');
-  room = live({ code, gm: true, draw, onState: (s) => follow(code, s, { gm: true, onChange: () => room.redraw() }), gone: () => message('Diese Runde wurde gelöscht') });
+  room = live({ code, gm: true, draw, onLive: doodleLive, onState: (s) => { doodleState(s, room); follow(code, s, { gm: true, onChange: () => room.redraw() }); }, gone: () => message('Diese Runde wurde gelöscht') });
 })();

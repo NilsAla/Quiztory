@@ -3,12 +3,13 @@ import { config } from '../../config.js';
 import { UserError } from '../../errors.js';
 import { parseNumber } from './number.js';
 
-export const LIMITS = { questions: 200, text: 500, answer: 200, minOptions: 2, maxOptions: 6, points: 100_000, minSeconds: 5, maxSeconds: 60, minAnswer: 2, maxAnswer: 60, minSnippet: 1, maxSnippet: 30, minHints: 3, maxHints: 5, minOrder: 3, maxOrder: 6, minChain: 4, maxChain: 20, minPrompts: 4, maxPrompts: 20 };
+export const LIMITS = { questions: 200, text: 500, answer: 200, minOptions: 2, maxOptions: 6, points: 100_000, minSeconds: 5, maxSeconds: 60, minAnswer: 2, maxAnswer: 60, minSnippet: 1, maxSnippet: 30, minHints: 3, maxHints: 5, minOrder: 3, maxOrder: 6, minChain: 4, maxChain: 20, minPrompts: 4, maxPrompts: 20, minWords: 4, maxWords: 30, drawSeconds: [30, 60] };
 // spoken: Antwort wird gesagt, der Quizmaster entscheidet. estimate: Zahl, der nächste Tipp gewinnt.
 // order: in die richtige Reihenfolge bringen. chain: reihum früher oder später.
 // quickfire: jeder beantwortet laut eine eigene Frage, danach wird abgestimmt.
-export const KINDS = ['options', 'open', 'spoken', 'estimate', 'order', 'chain', 'quickfire'];
-const OWN_INPUT = ['chain', 'quickfire']; // Arten mit eigenem Ablauf statt alle, Buzzer oder Reihum
+// doodle: jeder zeichnet einmal, die anderen buzzern.
+export const KINDS = ['options', 'open', 'spoken', 'estimate', 'order', 'chain', 'quickfire', 'doodle'];
+const OWN_INPUT = ['chain', 'quickfire', 'doodle']; // Arten mit eigenem Ablauf statt alle, Buzzer oder Reihum
 export const WORDS = ['time', 'amount', 'size']; // früher/später, weniger/mehr, kleiner/größer
 const EFFECTS = ['none', 'top', 'bottom', 'left', 'right', 'blur'];
 export const INPUTS = ['all', 'buzzer', 'turns'];
@@ -61,6 +62,8 @@ function question(raw, i, { findImage, findSong }) {
     content.items = distinct(list(c.items, LIMITS.minOrder, LIMITS.maxOrder, label, 'Einträge').map((item, n) => text(item, LIMITS.answer, `${label}Eintrag ${n + 1}`)), label);
   } else if (kind === 'quickfire') {
     content.prompts = distinct(list(c.prompts, LIMITS.minPrompts, LIMITS.maxPrompts, label, 'Fragen').map((p, n) => text(p, LIMITS.answer, `${label}Quick-Fire-Frage ${n + 1}`)), label);
+  } else if (kind === 'doodle') {
+    content.doodles = distinct(list(c.doodles, LIMITS.minWords, LIMITS.maxWords, label, 'Wörter').map((w, n) => text(w, LIMITS.answer, `${label}Wort ${n + 1}`)), label);
   } else if (kind === 'chain') {
     content.words = oneOf(c.words, WORDS, `${label}Der Vergleich`);
     content.entries = list(c.entries, LIMITS.minChain + 1, LIMITS.maxChain + 1, label, 'Einträge samt Startpunkt').map((entry, n) => {
@@ -78,7 +81,7 @@ function question(raw, i, { findImage, findSong }) {
   }
 
   let effect;
-  if (c.image) {
+  if (c.image && kind !== 'doodle') { // dort zeichnen die Spieler selbst
     const image = findImage(c.image.id);
     if (!image) throw new UserError(`${label}Das Bild gibt es nicht mehr. Lade es neu hoch.`);
     content.image = { id: image.id, width: image.width, height: image.height, ...(image.credit && { credit: image.credit }) };
@@ -107,6 +110,7 @@ function question(raw, i, { findImage, findSong }) {
     if (kind !== 'spoken' || input !== 'buzzer' || c.audio) throw new UserError(`${label}Tipps gehen nur mit Buzzer und mündlicher Antwort.`);
     content.hints = list(c.hints, LIMITS.minHints, LIMITS.maxHints, label, 'Tipps').map((hint, n) => text(hint, LIMITS.answer, `${label}Tipp ${n + 1}`));
   }
+  if (kind === 'doodle' && !LIMITS.drawSeconds.includes(s.drawSeconds)) throw new UserError(`${label}Gezeichnet wird ${LIMITS.drawSeconds.join(' oder ')} Sekunden.`);
   let snippetSeconds;
   if (c.audio) {
     const song = findSong(c.audio.id);
@@ -132,9 +136,10 @@ function question(raw, i, { findImage, findSong }) {
     settings: {
       input,
       points: s.points,
-      penalty: input !== 'all' && kind !== 'quickfire' && s.penalty === true,
+      penalty: input !== 'all' && !['quickfire', 'doodle'].includes(kind) && s.penalty === true,
       editable: input === 'all' && s.editable === true,
       ...(effect && { effect }),
+      ...(kind === 'doodle' && { drawSeconds: s.drawSeconds }),
       ...(answerSeconds !== undefined && { answerSeconds }),
       ...(snippetSeconds !== undefined && { snippetSeconds, fromStart: s.fromStart === true }),
     },

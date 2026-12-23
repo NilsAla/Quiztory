@@ -309,6 +309,11 @@ export function roundService({ store, quizzes, results, config }) {
     },
 
     act(round, conn, action) {
+      const live = round.status === 'running' ? modes[round.mode].live?.(round.game, round.content, conn.playerId, action) : undefined;
+      if (live !== undefined) { // zu viel und zu schnell für Protokoll und Speichern
+        if (live) for (const c of peers(round)) if (c !== conn) c.send({ type: 'live', ...live });
+        return;
+      }
       const who = whoIs(round, conn);
       const known = action && typeof action === 'object';
       const what = known ? String(action.type).slice(0, 30) : 'unbekannt';

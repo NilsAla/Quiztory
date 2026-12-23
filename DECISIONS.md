@@ -425,3 +425,27 @@ Umsetzung, noch nicht einzeln bestätigt: 4 bis 20 Fragen, gespielt
 werden nur volle Durchgänge. Der Quizmaster schaltet weiter. Bis zum
 Auflösen kann man die Stimme noch ändern, danach sehen alle, wer wen
 gewählt hat. Ohne Stimmen verliert niemand.
+
+## D066 – Fragenart Doodle (23.12.2026)
+Eine Person bekommt ein Wort und zeichnet es auf dem Handy, die anderen
+buzzern und sagen laut, was es ist. Der Quizmaster bewertet. Zeit pro
+Bild: 30 oder 60 Sekunden, einstellbar pro Frage. Jeder zeichnet genau
+einmal, damit es fair ist. Fünf Farben und drei Stiftdicken.
+
+Umsetzung, dem Projektinhaber angekündigt: Wer es errät und wer
+gezeichnet hat, bekommen beide die Punkte. Die Zeit steht, solange
+jemand nach dem Buzzern antwortet.
+
+Umsetzung, noch nicht einzeln bestätigt: Radierer und „Alles löschen“
+gehören dazu. Wörter werden aus der Liste gezogen (4 bis 30). Die Zeit
+startet, wenn der Zeichner auf „Loslegen“ tippt. Pro Bild hat jeder
+einen Versuch, falsch raten kostet nichts. Fehlt der Quizmaster, steht
+die Zeit. Während jemand antwortet, kann nicht weitergezeichnet werden.
+
+Technik: Striche gehen als kleine Stücke direkt an die anderen Geräte,
+nicht über den Rundenzustand. Gespeichert werden sie mit der nächsten
+normalen Änderung der Runde.
+
+KI-Quizze können Hinweise, Früher/Später, Sortieren, Quick Fire und
+Doodle erzeugen (23.12.2026 bestätigt). Für Doodle gelten eigene
+Vorgaben: einfache, bekannte Dinge, keine Eigennamen, nichts Abstraktes.

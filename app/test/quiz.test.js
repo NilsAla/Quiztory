@@ -574,3 +574,75 @@ test('Quick Fire: Gleichstand trifft alle, ohne Stimmen keinen, allein ohne Abst
   assert.throws(() => quiz(quick(3)), /4 bis 20 Fragen/);
   assert.equal(quiz(quick(4, { penalty: true, input: 'all' })).questions[0].settings.input, 'quickfire');
 });
+
+// ---------- Doodle
+const doodle = (settings, words = ['Elefant', 'Vulkan', 'Regenschirm', 'Achterbahn', 'Pizza']) => ({ content: { kind: 'doodle', text: 'Was wird gezeichnet?', doodles: words }, settings: { points: 100, drawSeconds: 30, ...settings } });
+
+test('Doodle: jeder zeichnet einmal, Rater und Zeichner bekommen Punkte', () => {
+  const c = quiz(doodle()); const x = ctx(); const g = mode.start(c, x);
+  const v = (who) => mode.view(g, c, x, who);
+  const word = v(P('a')).solution;
+  assert.ok(c.questions[0].content.doodles.includes(word));
+  assert.equal(v(gm).solution, word);
+  assert.equal(v(P('b')).solution, null);
+  assert.ok(!JSON.stringify(v(P('b'))).includes(word));
+  assert.throws(() => act(g, c, x, P('b'), 'ready'), /geht gerade nicht/);
+  assert.throws(() => act(g, c, x, P('b'), 'buzz'), /nicht gezeichnet/);
+  assert.equal(mode.deadline(g, c), null); // die Zeit läuft erst mit dem Zeichnen
+  act(g, c, x, P('a'), 'ready');
+  assert.equal(mode.deadline(g, c), x.now + 30_000);
+  assert.throws(() => act(g, c, x, P('a'), 'buzz'), /Du zeichnest/);
+
+  x.now += 10_000; act(g, c, x, P('b'), 'buzz');
+  assert.equal(mode.deadline(g, c), null); // Zeit steht
+  assert.throws(() => act(g, c, x, P('c'), 'buzz'), /schneller/);
+  assert.throws(() => act(g, c, x, gm, 'close'), /Bewerte zuerst/);
+  x.now += 60_000; act(g, c, x, gm, 'judge', { correct: false });
+  assert.equal(v(gm).doodle.remainingMs, 20_000);
+  assert.throws(() => act(g, c, x, P('b'), 'buzz'), /schon deinen Versuch/);
+  act(g, c, x, P('c'), 'buzz'); act(g, c, x, gm, 'judge', { correct: true });
+  assert.deepEqual(g.scores, { a: 100, b: 0, c: 100 });
+  assert.equal(v(P('b')).solution, word); // jetzt sehen es alle
+
+  assert.throws(() => act(g, c, x, gm, 'step', { step: 1 }), /schon dran/);
+  act(g, c, x, gm, 'step', { step: 0 });
+  assert.deepEqual([v(gm).turn.playerId, v(gm).doodle.stage, v(gm).attempts], ['b', 'ready', []]);
+  act(g, c, x, P('b'), 'ready');
+  x.now += 30_000; mode.expire(g, c, x); // Zeit um
+  assert.deepEqual([v(gm).doodle.stage, v(gm).doodle.log[1].winner], ['done', null]);
+  act(g, c, x, gm, 'step', { step: 1 });
+  act(g, c, x, gm, 'step', { step: 2 }); // letzter Zeichner übersprungen
+  assert.equal(g.phase, 'reveal');
+  assert.deepEqual(v(P('a')).doodle.log.map((l) => [l.drawer, l.winner, l.skipped ?? false]), [['a', 'c', false], ['b', null, false], ['c', null, true]]);
+  assert.equal(new Set(v(P('a')).doodle.log.map((l) => l.word)).size, 3);
+});
+
+test('Doodle: Striche nur vom Zeichner, geprüft und begrenzt', () => {
+  const c = quiz(doodle()); const x = ctx(); const g = mode.start(c, x);
+  const draw = (who, data) => mode.live(g, c, who, { type: 'draw', ...data });
+  assert.equal(mode.live(g, c, 'a', { type: 'buzz' }), undefined);
+  assert.equal(draw('a', { op: 'start', c: 0, w: 1, p: [1, 2] }), null); // noch nicht losgelegt
+  act(g, c, x, P('a'), 'ready');
+  assert.equal(draw('a', { op: 'move', p: [1, 2] }), null); // ohne Anfang
+  assert.equal(draw('b', { op: 'start', c: 0, w: 1, p: [1, 2] }), null);
+  for (const bad of [{ c: 6 }, { w: 3 }, { c: '1' }, { p: [1] }, { p: [1, 1001] }, { p: [1.5, 2] }, { p: 'x' }, { p: Array(402).fill(1) }]) assert.equal(draw('a', { op: 'start', c: 0, w: 0, p: [1, 2], ...bad }), null, JSON.stringify(bad));
+  assert.deepEqual(draw('a', { op: 'start', c: 2, w: 1, p: [1, 2] }), { op: 'start', step: 0, c: 2, w: 1, p: [1, 2] });
+  assert.deepEqual(draw('a', { op: 'move', p: [3, 4, 5, 6] }), { op: 'move', step: 0, p: [3, 4, 5, 6] });
+  assert.deepEqual(mode.view(g, c, x, P('b')).doodle.strokes, [{ c: 2, w: 1, p: '1,2,3,4,5,6' }]);
+  let sent = 0; while (draw('a', { op: 'move', p: Array(400).fill(7) })) sent++;
+  assert.ok(sent > 20 && sent < 100);
+  assert.deepEqual(draw('a', { op: 'clear' }), { op: 'clear', step: 0 });
+  assert.deepEqual(mode.view(g, c, x, P('b')).doodle.strokes, []);
+});
+
+test('Doodle: ohne Quizmaster steht die Zeit, Prüfung', () => {
+  const c = quiz(doodle({ drawSeconds: 60, penalty: true })); const x = ctx(); const g = mode.start(c, x);
+  act(g, c, x, P('a'), 'ready');
+  x.now += 5000; mode.sync(g, c, { ...x, gmOnline: false });
+  assert.equal(mode.deadline(g, c), null);
+  mode.recover(g, c); x.now += 99_000; mode.sync(g, c, x);
+  assert.equal(mode.view(g, c, x, gm).doodle.remainingMs, 55_000);
+  assert.equal(c.questions[0].settings.penalty, false);
+  assert.throws(() => quiz(doodle({ drawSeconds: 45 })), /30 oder 60/);
+  assert.throws(() => quiz(doodle({}, ['a', 'b', 'c'])), /4 bis 30 Wörter/);
+});

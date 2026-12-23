@@ -74,5 +74,5 @@ export function mount(root, ...nodes) {
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 /** 12345.5 wird zu 12.345,5. Vierstellige Zahlen bleiben ohne Punkt, das liest sich bei Jahren besser. */
 export const formatNumber = (n) => n.toLocaleString('de-DE', { maximumFractionDigits: 12, useGrouping: Math.abs(n) >= 10_000 });
-export const INPUT_NAMES = { all: 'Alle gleichzeitig', buzzer: 'Buzzer', turns: 'Reihum', chain: 'Reihum', quickfire: 'Quick Fire' };
+export const INPUT_NAMES = { all: 'Alle gleichzeitig', buzzer: 'Buzzer', turns: 'Reihum', chain: 'Reihum', quickfire: 'Quick Fire', doodle: 'Doodle' };
 export const LETTERS = 'ABCDEF';

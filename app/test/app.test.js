@@ -60,12 +60,13 @@ function browser(ctx) {
     },
     async socket(code, gm = false, headers = {}) {
       const ws = new WebSocket(`ws://${ctx.host}/ws?code=${code}${gm ? '&as=gm' : ''}`, { headers: { cookie: cookie(), ...headers } });
-      const s = { state: null, errors: [], gone: null, raw: '' };
+      const s = { state: null, errors: [], live: [], gone: null, raw: '' };
       const waiters = new Set();
       ws.on('message', (d) => {
         const m = JSON.parse(d);
         if (m.type === 'state') { s.state = m.state; s.raw = String(d); }
         if (m.type === 'error') s.errors.push(m.message);
+        if (m.type === 'live') s.live.push(m);
         if (m.type === 'gone') s.gone = m.reason;
         for (const w of waiters) w();
       });
@@ -1059,4 +1060,36 @@ test('Rückmeldung: mit Frage und Verlauf, ohne Zugangsdaten, nur für Admins', 
   assert.equal((await nils.req('GET', `/api/admin/feedback/${id}`)).status, 404);
   for (let i = 0; i < 8; i++) assert.equal((await send(anna.b)).status, 200);
   assert.equal((await send(anna.b)).status, 429);
+});
+
+test('Doodle: Striche gehen live an die anderen, ohne Rundenzustand und Protokoll', async (t) => {
+  const ctx = await setup(t);
+  const words = ['Elefant', 'Vulkan', 'Pizza', 'Regenschirm'];
+  const { gm, code } = await hostRound(ctx, [{ content: { kind: 'doodle', text: 'Was ist das?', doodles: words }, settings: { points: 100, drawSeconds: 60 } }]);
+  const host = await gm.socket(code, true);
+  const anna = await joinAs(ctx, code, 'Anna'); const ben = await joinAs(ctx, code, 'Ben');
+  host.send('start'); host.send('open', { index: 0 });
+  await anna.ws.until((s) => s.state?.game?.phase === 'question');
+  const word = anna.ws.state.game.solution;
+  assert.ok(words.includes(word));
+  await ben.ws.until((s) => s.state?.game?.phase === 'question');
+  assert.ok(!words.some((w) => ben.ws.raw.includes(w)));
+  anna.ws.send('ready'); await ben.ws.until((s) => s.state.game.doodle.running);
+
+  const before = ben.ws.raw;
+  anna.ws.send('draw', { op: 'start', c: 1, w: 0, p: [10, 10] });
+  ben.ws.send('draw', { op: 'start', c: 1, w: 0, p: [99, 99] }); // zählt nicht
+  for (let i = 0; i < 20; i++) anna.ws.send('draw', { op: 'move', p: [20 + i, 30] });
+  await ben.ws.until((s) => s.live.length === 21); await host.until((s) => s.live.length === 21);
+  assert.equal(ben.ws.raw, before);
+  assert.equal(anna.ws.live.length, 0);
+  assert.deepEqual([anna.ws.errors, ben.ws.errors], [[], []]);
+
+  const late = await ben.b.socket(code); // neu geladen: Zeichnung ist noch da
+  await late.until((s) => s.state);
+  assert.equal(late.state.game.doodle.strokes[0].p.split(',').length, 42);
+  ben.ws.send('buzz'); await host.until((s) => s.state.game.buzz);
+  host.send('judge', { correct: true }); await ben.ws.until((s) => s.state.game.doodle.stage === 'done');
+  assert.deepEqual(ben.ws.state.players.map((p) => p.score), [100, 100]);
+  assert.equal(ben.ws.state.game.solution, word);
 });

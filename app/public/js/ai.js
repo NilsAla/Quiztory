@@ -7,7 +7,7 @@ const app = document.getElementById('app');
 const LEVELS = [['kids', 'Kinder'], ['beginner', 'Einsteiger'], ['normal', 'Allgemeinwissen'], ['fan', 'Fans'], ['expert', 'Experten']];
 const DIFFICULTIES = [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer'], ['mixed', 'Wird immer schwerer']];
 const KINDS = [['options', 'Multiple Choice', 'options'], ['estimate', 'Schätzen', 'estimate'], ['buzzer', 'Buzzer, mündlich', 'buzzer'],
-  ['hints', 'Hinweise', 'eye'], ['chain', 'Früher / Später', 'turns'], ['order', 'Sortieren', 'options'], ['quickfire', 'Quick Fire', 'spark']];
+  ['hints', 'Hinweise', 'eye'], ['chain', 'Früher / Später', 'turns'], ['order', 'Sortieren', 'options'], ['quickfire', 'Quick Fire', 'spark'], ['doodle', 'Doodle', 'edit']];
 
 const wishes = { topic: '', level: 'normal', difficulty: 'medium', count: 10, kinds: ['options', 'estimate', 'buzzer'], pictures: true, model: '' };
 let settings;

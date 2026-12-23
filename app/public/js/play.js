@@ -5,6 +5,7 @@ import { intro } from './intro.js';
 import { credit, picture } from './picture.js';
 import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
+import { doodleBoard, doodleLive, doodleState, doodleStatus } from './doodle.js';
 import { quickBoard, quickStatus, quickVote } from './quick.js';
 import { follow, soundReady, unlock } from './sound.js';
 import { icon } from './icons.js';
@@ -40,7 +41,7 @@ function ranking(s) {
 /** Darf ich gerade antworten? */
 function canAnswer(s) {
   const g = s.game;
-  if (g.phase !== 'question' || ['spoken', 'quickfire'].includes(g.question.kind)) return false; // mündlich
+  if (g.phase !== 'question' || ['spoken', 'quickfire', 'doodle'].includes(g.question.kind)) return false; // mündlich
   if (g.question.input === 'buzzer') return g.buzz?.playerId === s.me && g.buzz.answer === null;
   if (s.paused) return false;
   if (g.chain) return g.turn?.playerId === s.me;
@@ -56,6 +57,7 @@ function statusLine(s) {
   const worth = g.hints?.worth ?? q.points;
 
   if (g.quick) return quickStatus(s);
+  if (g.doodle) return doodleStatus(s);
   if (g.phase === 'reveal' && g.chain) {
     const { right, total, points } = chainTotal(g, s.me);
     return total ? h('p.status', { class: points > 0 ? 'good' : '' }, `${right} von ${total} richtig${points ? `, ${signed(points)}` : ''}`) : h('p.status', 'Aufgelöst');
@@ -99,6 +101,7 @@ function answerArea(s) {
   const enabled = canAnswer(s);
   const mine = g.answers?.find((a) => a.playerId === s.me)?.value;
 
+  if (g.doodle) return null; // geantwortet wird laut
   if (g.quick) return quickVote(s, (playerId) => room.send('vote', { playerId }));
   if (g.chain) return g.phase !== 'reveal' && chainButtons(s, enabled, (value) => room.send('answer', { value }));
   if (q.kind === 'order') {
@@ -143,8 +146,9 @@ function answerArea(s) {
 
 function buzzerButton(s) {
   const g = s.game;
-  if (g.question.input !== 'buzzer' || !['intro', 'question'].includes(g.phase) || canAnswer(s)) return null;
-  const locked = g.phase === 'intro' || g.song?.count === 0 || Boolean(g.buzz) || s.paused || g.attempts.some((a) => a.playerId === s.me);
+  const guessing = g.doodle && g.phase === 'question' && g.doodle.stage !== 'done' && g.turn?.playerId !== s.me;
+  if (!guessing && (g.question.input !== 'buzzer' || !['intro', 'question'].includes(g.phase) || canAnswer(s))) return null;
+  const locked = g.phase === 'intro' || g.doodle?.stage === 'ready' || g.song?.count === 0 || Boolean(g.buzz) || s.paused || g.attempts.some((a) => a.playerId === s.me);
   const press = () => { room.send('buzz'); room.release(); };
   // pointerdown statt click: zählt beim Berühren, nicht erst beim Loslassen.
   return h('div.buzz-slot', h('button.buzzer', {
@@ -193,8 +197,8 @@ function draw(s) {
     return;
   }
   const g = s.game;
-  const compact = g.question.options && (g.question.options.length > 4 || g.image || g.question.input === 'buzzer') || g.hints || (g.order && g.order.items.length > 4);
-  const layout = `${compact ? 'compact' : ''} ${g.image ? 'with-picture' : ''} split`;
+  const compact = g.question.options && (g.question.options.length > 4 || g.image || g.question.input === 'buzzer') || g.hints || g.doodle || (g.order && g.order.items.length > 4);
+  const layout = `${compact ? 'compact' : ''} ${g.image || (g.doodle && g.phase === 'question') ? 'with-picture' : ''} split`;
   mount(app,
     h('header.top.playing',
       h('div.where', h('span', 'Frage '), h('strong', `${g.index + 1} von ${g.total}`)),
@@ -208,19 +212,21 @@ function draw(s) {
       ? h('section.play-area.split', h('div.prompt', intro(s)), h('div.reply', soundButton(s)), buzzerButton(s))
       : h('section.play-area', { class: layout },
         h('div.prompt',
-          h('h1.question-text', g.question.text),
+          // Beim Zeichnen zählt jeder Zentimeter, und da steht schon das Wort.
+          !(g.doodle && g.phase === 'question' && g.turn?.playerId === s.me) && h('h1.question-text', g.question.text),
           picture(s.code, g),
           credit(g.credit),
           hintBoard(g),
           chainBoard(s),
-          quickBoard(s)),
+          quickBoard(s),
+          doodleBoard(s)),
         h('div.reply',
           h('div.live-line', { 'aria-live': 'polite' }, statusLine(s)),
           timer(s),
           soundButton(s),
           answerArea(s),
           // Eigene getippte Antwort steht vor dem Auflösen schon im Feld bzw. darüber.
-          (g.phase === 'reveal' || g.question.input !== 'all') && notes(s)),
+          (g.phase === 'reveal' || g.question.input !== 'all') && g.doodle?.stage !== 'done' && notes(s)),
         buzzerButton(s)),
     s.trial && trialBar(s, room));
 }
@@ -241,7 +247,7 @@ const message = (title) => mount(app, header({ home: '/' }), notice(title, null,
 
 function start() {
   const trial = location.pathname.startsWith('/probelauf/');
-  room = live({ code, draw, onState: (s) => follow(code, s, { onChange: () => room.redraw() }), gone: (reason) => message(trial ? 'Dieser Probelauf ist vorbei' : reason === 'deleted' ? 'Diese Runde wurde beendet' : 'Du bist nicht mehr in dieser Runde') });
+  room = live({ code, draw, onLive: doodleLive, onState: (s) => { doodleState(s, room); follow(code, s, { onChange: () => room.redraw() }); }, gone: (reason) => message(trial ? 'Dieser Probelauf ist vorbei' : reason === 'deleted' ? 'Diese Runde wurde beendet' : 'Du bist nicht mehr in dieser Runde') });
 }
 
 try {

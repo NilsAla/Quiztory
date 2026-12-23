@@ -5,6 +5,8 @@
 //   validate(input, { findImage, findSong }) -> content   prüft und bereinigt den Quizinhalt
 //   start(content, ctx) -> game  Anfangszustand
 //   act(game, content, ctx, actor, action)   ändert den Zustand oder wirft UserError
+//   live(game, content, playerId, action)   optional: undefined, wenn es eine normale Aktion ist,
+//                                sonst eine Nachricht an die anderen Geräte oder null
 //   deadline(game) -> ms|null    Zeitpunkt des nächsten Timers
 //   expire(game, content, ctx)   Timer ist abgelaufen
 //   sync(game, content, ctx)     Quizmaster ist gekommen oder gegangen

@@ -9,11 +9,11 @@ let on = false;
 try { on = localStorage.getItem(KEY) === '1'; } catch { /* Speicher gesperrt */ }
 let peeked = null; // Frage, bei der die Lösung von Hand aufgedeckt wurde
 
-const keyOf = (s) => `${s.id}-${s.game.index}`;
+const keyOf = (s) => `${s.id}-${s.game.index}-${s.game.doodle?.step ?? ''}`;
 
 /** Ab hier darf der Quizmaster alles sehen, zum Bewerten muss er es sogar. */
 function settled(g) {
-  if (g.quick || g.phase === 'judging' || g.phase === 'reveal') return true;
+  if (g.quick || g.doodle?.stage === 'done' || g.phase === 'judging' || g.phase === 'reveal') return true;
   if (g.chain) return false; // nach jedem Eintrag kommt der nächste
   if (g.question.input === 'all') return g.allAnswered;
   return Boolean(g.buzz) || g.turn?.answer != null || g.attempts.some((a) => a.reason !== 'skipped');

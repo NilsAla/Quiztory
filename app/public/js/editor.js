@@ -1,7 +1,7 @@
 import { api, busy, formatNumber, h, INPUT_NAMES, LETTERS, mount, toast } from './common.js';
 import { icon } from './icons.js';
 import { ask, chips, header, menu, notice, showImage, slider, toggle } from './ui.js';
-import { chainFields, hintFields, missingInList, orderFields, quickFields } from './lists.js';
+import { chainFields, doodleFields, hintFields, missingInList, orderFields, quickFields } from './lists.js';
 import { credit } from './picture.js';
 import { uploadImage, uploadSong } from './upload.js';
 
@@ -27,10 +27,10 @@ let aiReady = null;         // Schlüssel hinterlegt? null: noch nicht gefragt
 
 const TYPES = [
   ['options', 'Auswahl', '🔠'], ['open', 'Eintippen', '✍️'], ['spoken', 'Mündlich', '🎤'], ['estimate', 'Schätzen', '🎯'], ['song', 'Song', '🎸'],
-  ['hints', 'Hinweise', '🕵️'], ['chain', 'Früher / Später', '⏳'], ['order', 'Sortieren', '🔢'], ['quickfire', 'Quick Fire', '🔥'],
+  ['hints', 'Hinweise', '🕵️'], ['chain', 'Früher / Später', '⏳'], ['order', 'Sortieren', '🔢'], ['quickfire', 'Quick Fire', '🔥'], ['doodle', 'Doodle', '🎨'],
 ];
-const FIXED = ['song', 'estimate', 'hints', 'chain', 'order', 'quickfire']; // hier steht schon fest, wer antwortet
-const STARTERS = { song: 'Wie heißt dieser Song?', hints: 'Wer oder was wird gesucht?', quickfire: 'Schnell antworten!' };
+const FIXED = ['song', 'estimate', 'hints', 'chain', 'order', 'quickfire', 'doodle']; // hier steht schon fest, wer antwortet
+const STARTERS = { song: 'Wie heißt dieser Song?', hints: 'Wer oder was wird gesucht?', quickfire: 'Schnell antworten!', doodle: 'Was wird gezeichnet?' };
 const WHO = [['all', 'Alle gleichzeitig', '👥'], ['buzzer', 'Buzzer', '🔴'], ['turns', 'Reihum', '🔁']];
 const HINTS = {
   all: 'Alle antworten verdeckt, du löst auf.',
@@ -41,6 +41,7 @@ const HINTS = {
   hints: 'Du deckst Tipp für Tipp auf. Wer früher buzzert, bekommt mehr Punkte. Wer falsch liegt, ist raus.',
   chain: 'Reihum bekommt jeder einen Eintrag und muss sagen, ob er vor oder nach dem letzten liegt. Punkte gibt es pro richtiger Antwort.',
   quickfire: 'Reihum bekommt jeder eine Frage und antwortet laut. Danach wählen alle die dümmste Antwort. Wer die meisten Stimmen hat, verliert Punkte.',
+  doodle: 'Jeder zeichnet einmal ein Wort auf dem Handy. Die anderen buzzern und sagen laut, was es ist. Wer es errät, bekommt die Punkte, und der Zeichner auch.',
   order: 'Alle bringen dieselbe gemischte Liste in die richtige Reihenfolge. Punkte gibt es für jeden richtigen Platz.',
   song: 'Du spielst den Song Stück für Stück an. Wer ihn erkennt, buzzert und sagt es laut.',
 };
@@ -97,6 +98,10 @@ function setType(q, type) {
   }
   if (type === 'order') c.items ??= ['', '', '', ''];
   if (type === 'quickfire') c.prompts ??= ['', '', '', ''];
+  if (type === 'doodle') {
+    c.doodles ??= ['', '', '', ''];
+    s.drawSeconds ??= 60;
+  }
   if (type === 'chain') {
     c.words ??= 'time';
     c.entries ??= Array.from({ length: 7 }, () => ({ label: '', number: '' }));
@@ -139,7 +144,7 @@ function missing(q) {
     return c.correct === null && 'Welche Antwort stimmt?';
   }
   const gap = missingInList(c);
-  if (gap || ['order', 'chain', 'quickfire'].includes(c.kind)) return gap;
+  if (gap || ['order', 'chain', 'quickfire', 'doodle'].includes(c.kind)) return gap;
   return !String(c.solution ?? '').trim() && 'Die Lösung fehlt noch';
 }
 
@@ -387,7 +392,8 @@ function extras(q, k) {
   const seconds = s.answerSeconds ?? ANSWER_SECONDS[c.kind];
   const chain = c.kind === 'chain';
   const quick = c.kind === 'quickfire';
-  const summary = [`${s.points || 0} Punkte${chain ? ' pro Antwort' : quick ? ' Abzug' : ''}`, !chain && s.input === 'buzzer' && (seconds ? `${seconds} s zum Antworten` : 'ohne Zeitlimit'), s.penalty && s.input !== 'all' && 'Minuspunkte', s.editable && s.input === 'all' && 'änderbar'];
+  const doodle = c.kind === 'doodle';
+  const summary = [`${s.points || 0} Punkte${chain ? ' pro Antwort' : quick ? ' Abzug' : ''}`, doodle && `${s.drawSeconds} s zum Zeichnen`, !chain && s.input === 'buzzer' && (seconds ? `${seconds} s zum Antworten` : 'ohne Zeitlimit'), s.penalty && s.input !== 'all' && 'Minuspunkte', s.editable && s.input === 'all' && 'änderbar'];
   const spoken = c.kind === 'spoken';
   const points = h('input', { id: `${k}-points`, type: 'number', min: 1, max: 100000, step: 1, value: s.points, inputMode: 'numeric', oninput: change((t) => { s.points = t.valueAsNumber; }) });
   const step = (by, label, symbol) => h('button.btn', { type: 'button', 'aria-label': label, onclick: change(() => { s.points = Math.max(1, Math.round(((s.points || 0) + by) / 50) * 50 || 1); points.value = s.points; }) }, symbol);
@@ -395,13 +401,13 @@ function extras(q, k) {
     h('button.extras-toggle', { type: 'button', id: `${k}-extras`, 'aria-expanded': String(open), onclick: () => { extrasId = open ? null : q.id; draw(); } },
       icon('settings'), h('span', summary.filter(Boolean).join(' · ')), icon('chevron')),
     open && h('div.box',
-      h('div.field', h('label', { for: `${k}-points` }, chain ? 'Punkte pro richtiger Antwort' : quick ? 'Minuspunkte für die dümmste Antwort' : c.hints ? 'Punkte beim ersten Tipp' : 'Punkte'), h('div.stepper', step(-50, 'Weniger Punkte', '−'), points, step(50, 'Mehr Punkte', '+'))),
+      h('div.field', h('label', { for: `${k}-points` }, chain ? 'Punkte pro richtiger Antwort' : quick ? 'Minuspunkte für die dümmste Antwort' : doodle ? 'Punkte für Rater und Zeichner' : c.hints ? 'Punkte beim ersten Tipp' : 'Punkte'), h('div.stepper', step(-50, 'Weniger Punkte', '−'), points, step(50, 'Mehr Punkte', '+'))),
       s.input === 'buzzer' && slider({
         id: `${k}-time`, label: 'Zeit zum Antworten nach dem Buzzern', min: 2, max: spoken ? NO_LIMIT : 60, value: seconds || NO_LIMIT,
         text: (n) => (n === NO_LIMIT ? 'Kein Limit' : `${n} Sekunden`), left: '2 s', right: spoken ? 'kein Limit' : '60 s',
         oninput: (n) => { s.answerSeconds = n === NO_LIMIT ? 0 : n; touch(); },
       }),
-      !quick && (s.input === 'all'
+      !quick && !doodle && (s.input === 'all'
         ? toggle(`${k}-editable`, 'Antwort darf noch geändert werden', s.editable, (on) => { s.editable = on; touch(); })
         : toggle(`${k}-penalty`, 'Falsche Antwort kostet Punkte', s.penalty, (on) => { s.penalty = on; touch(); }))));
 }
@@ -422,9 +428,9 @@ function questionBody(q, k) {
       h('p.hint', HINTS[type] ?? HINTS[s.input])),
     type === 'song' && songPart(q, k),
     h('textarea.q-text', { id: `${k}-text`, rows: 2, maxLength: 500, value: c.text, placeholder: { chain: 'Wer ist wann gestorben?', order: 'Sortiere vom ältesten zum neuesten' }[type] ?? 'Schreib deine Frage …', 'aria-label': 'Frage', oninput: change((t) => { c.text = t.value; }) }),
-    picturePart(q, k),
+    type !== 'doodle' && picturePart(q, k),
     type === 'hints' && hintFields(c, k, change),
-    c.kind === 'options' ? optionFields(q, k) : c.kind === 'order' ? orderFields(c, k, change) : c.kind === 'chain' ? chainFields(c, k, change) : c.kind === 'quickfire' ? quickFields(c, k, change) : solutionField(q, k),
+    c.kind === 'options' ? optionFields(q, k) : c.kind === 'order' ? orderFields(c, k, change) : c.kind === 'chain' ? chainFields(c, k, change) : c.kind === 'quickfire' ? quickFields(c, k, change) : c.kind === 'doodle' ? doodleFields(c, s, k, change) : solutionField(q, k),
     extras(q, k));
 }
 

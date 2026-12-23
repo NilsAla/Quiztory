@@ -2,7 +2,7 @@
 import { api, h, toast } from './common.js';
 import { icon } from './icons.js';
 
-export function live({ code, gm = false, draw, gone, onState }) {
+export function live({ code, gm = false, draw, gone, onState, onLive }) {
   let ws;
   let state = null;
   let stopped = false;
@@ -45,12 +45,15 @@ export function live({ code, gm = false, draw, gone, onState }) {
       const msg = JSON.parse(event.data);
       if (msg.type === 'gone') return stop(msg.reason);
       if (msg.type === 'error') return toast(msg.message);
+      if (msg.type === 'live') return onLive?.(msg);
       delay = 500;
       banner.hidden = true;
       state = msg.state;
       // Die Restzeit kommt vom Server, damit falsch gestellte Uhren egal sind.
       const buzz = state.game?.buzz;
       if (buzz?.remainingMs != null) buzz.endsAt = performance.now() + buzz.remainingMs;
+      const doodle = state.game?.doodle;
+      if (doodle?.remainingMs != null) doodle.endsAt = performance.now() + doodle.remainingMs;
       const song = state.game?.song;
       if (song?.playing) {
         song.startsAt = performance.now() + song.startsInMs;
@@ -84,6 +87,12 @@ export function live({ code, gm = false, draw, gone, onState }) {
   return {
     release,
     redraw,
+    /** Für viele kleine Nachrichten: sagt nur, ob es ging, statt jedes Mal zu meckern. */
+    stream(type, data) {
+      if (ws.readyState !== WebSocket.OPEN) return false;
+      ws.send(JSON.stringify({ type, ...data }));
+      return true;
+    },
     send(type, data = {}) {
       if (ws.readyState !== WebSocket.OPEN) return toast('Gerade keine Verbindung.');
       ws.send(JSON.stringify({ type, ...data }));
@@ -91,16 +100,17 @@ export function live({ code, gm = false, draw, gone, onState }) {
   };
 }
 
-/** Balken mit Restzeit, nach dem Buzzern oder für einen Song-Ausschnitt. */
+/** Balken mit Restzeit, nach dem Buzzern, für einen Song-Ausschnitt oder ein Bild. Steht bei running: false. */
 export function countdown(buzz) {
   const bar = h('div.bar');
   const label = h('span.seconds');
   const el = h('div.countdown', { role: 'timer' }, h('div.track', bar), label);
   const tick = () => {
-    const left = Math.min(buzz.totalMs, Math.max(0, buzz.endsAt - performance.now()));
+    const stopped = buzz.running === false;
+    const left = Math.min(buzz.totalMs, Math.max(0, stopped ? buzz.remainingMs : buzz.endsAt - performance.now()));
     bar.style.transform = `scaleX(${left / buzz.totalMs})`;
     label.textContent = `${(left / 1000).toFixed(1).replace('.', ',')} s`;
-    if (left > 0 && (el.isConnected || !el.dataset.started)) {
+    if (!stopped && left > 0 && (el.isConnected || !el.dataset.started)) {
       if (el.isConnected) el.dataset.started = '1';
       requestAnimationFrame(tick);
     }

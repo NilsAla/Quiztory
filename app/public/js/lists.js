@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { chips } from './ui.js';
 
 export const WORDS = { time: ['Früher', 'Später'], amount: ['Weniger', 'Mehr'], size: ['Kleiner', 'Größer'] };
-export const LIST_LIMITS = { hints: [3, 5], order: [3, 6], chain: [5, 21], quickfire: [4, 20] }; // wie in server/modes/quiz/validate.js
+export const LIST_LIMITS = { hints: [3, 5], order: [3, 6], chain: [5, 21], quickfire: [4, 20], doodle: [4, 30] }; // wie in server/modes/quiz/validate.js
 
 const ORDER_NOTE = 'Trag alles in der richtigen Reihenfolge ein. Für die Spieler wird gemischt.';
 const HINT_NOTE = 'Vom schwersten zum leichtesten. Jeder weitere Tipp kostet 20 % der Punkte.';
@@ -74,10 +74,21 @@ export const quickFields = (c, k, edit) => h('div.answers',
     cells: (prompt, n) => [{ long: true, value: prompt, set: (v) => { c.prompts[n] = v; }, placeholder: ['Nenn etwas, das man nicht in die Sauna mitnimmt', 'Was sagt man nie beim ersten Date?', 'Nenn ein Tier, das kein Haustier ist', 'Was findet man in jeder Küche?'][n % 4], 'aria-label': `Frage ${n + 1}` }],
   }));
 
+export const doodleFields = (c, s, k, edit) => [
+  chips({ id: `${k}-draw`, label: 'Zeit zum Zeichnen', options: [[30, '30 Sekunden'], [60, '60 Sekunden']], value: s.drawSeconds, onchange: (v) => { edit(() => { s.drawSeconds = Number(v); }, true)(); } }),
+  h('div.answers',
+    h('p.answers-title', 'Wörter', h('span.muted', 'Am besten einfache Dinge. Jeder bekommt eins davon, zufällig gezogen.')),
+    rows({
+      k: `${k}-doodle`, list: c.doodles, limits: LIST_LIMITS.doodle, badge: (n) => String(n + 1), blank: () => '', edit, add: 'Wort',
+      cells: (word, n) => [{ value: word, set: (v) => { c.doodles[n] = v; }, placeholder: ['Elefant', 'Regenschirm', 'Vulkan', 'Achterbahn'][n % 4], 'aria-label': `Wort ${n + 1}` }],
+    })),
+];
+
 /** Was fehlt noch? */
 export function missingInList(c) {
   if (c.kind === 'order') return c.items.some((i) => !i.trim()) && 'Ein Eintrag ist noch leer';
   if (c.kind === 'quickfire') return c.prompts.some((p) => !p.trim()) && 'Eine Frage ist noch leer';
+  if (c.kind === 'doodle') return c.doodles.some((w) => !w.trim()) && 'Ein Wort ist noch leer';
   if (c.kind === 'chain') return c.entries.some((e) => !e.label.trim() || !String(e.number).trim()) && 'Ein Eintrag ist noch leer';
   return c.hints?.some((x) => !x.trim()) && 'Ein Tipp ist noch leer';
 }
