@@ -1,5 +1,6 @@
 import { api, busy, h, mount, plural } from './common.js';
 import { icon } from './icons.js';
+import { startTrial } from './trial.js';
 import { ask, header, menu } from './ui.js';
 
 const app = document.getElementById('app');
@@ -48,8 +49,9 @@ const quizCard = (q) => h('li.item',
       h('h3', q.title),
       h('p.meta', h('span', plural(q.questions, 'Frage', 'Fragen')),
         q.mine ? h('span', icon(q.public ? 'users' : 'lock'), !q.public ? 'Nur für dich' : q.editable ? 'Alle dürfen spielen und bearbeiten' : 'Alle dürfen spielen') : h('span', `von ${q.owner}`))),
-    q.mine && menu(`quiz-${q.id}`, `Mehr zu ${q.title}`, [
-      { label: 'Quiz löschen', icon: 'trash', danger: true, onclick: remove(`/api/quizzes/${q.id}`, `Quiz „${q.title}“ löschen?`, 'Das lässt sich nicht rückgängig machen.') },
+    menu(`quiz-${q.id}`, `Mehr zu ${q.title}`, [
+      { label: 'Probelauf starten', icon: 'eye', onclick: busy(() => startTrial(q.id)) },
+      q.mine && { label: 'Quiz löschen', icon: 'trash', danger: true, onclick: remove(`/api/quizzes/${q.id}`, `Quiz „${q.title}“ löschen?`, 'Das lässt sich nicht rückgängig machen.') },
     ])),
   h('div.actions', play(q), (q.mine || q.editable) && h('a.btn', { href: `/quiz/${q.id}` }, icon('edit'), 'Bearbeiten')));
 

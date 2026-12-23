@@ -28,6 +28,7 @@ const PAGES = [
   [/^\/rangliste$/, 'ranking.html'],
   [/^\/leiten\/[\w-]+$/, 'host.html'],
   [/^\/r\/[^/]+$/, 'play.html'],
+  [/^\/probelauf\/[^/]+$/, 'play.html'],
 ];
 const HEADERS = {
   'Content-Security-Policy':
@@ -128,13 +129,16 @@ export function createApp(config) {
     const ip = clientIp(req);
     codeLimit.check(ip);
     try {
-      return rounds.byCode(code);
+      const round = rounds.byCode(code);
+      if (round.trial && currentUser(req) !== round.owner) throw new UserError('Zu diesem Code gibt es keine Runde.', 404);
+      return round;
     } catch (err) {
       codeLimit.fail(ip);
       throw err;
     }
   }
-  const playerCookie = (req, round) => cookies(req).get(`p_${round.id}`);
+  /** Im Probelauf ist der Quizmaster selbst der einzige Spieler. */
+  const playerOf = (req, round) => (round.trial ? round.players[0] : rounds.playerByToken(round, cookies(req).get(`p_${round.id}`)));
 
   // Wiedererkennen von Spielern: eine zufällige Kennung und der letzte Name, sonst nichts.
   // Auf dem Server liegt nur der Hash der Kennung. Rechte gibt sie keine.
@@ -159,7 +163,7 @@ export function createApp(config) {
   /** Wer lädt hier Medien einer Runde? Quizmaster mit ?gm, sonst Mitspieler. */
   function viewerOf(req, round) {
     if (new URL(req.url, 'http://x').searchParams.has('gm') && currentUser(req) === round.owner) return { role: 'gm' };
-    const player = rounds.playerByToken(round, playerCookie(req, round));
+    const player = playerOf(req, round);
     return player && { role: 'player', playerId: player.id };
   }
 
@@ -354,6 +358,10 @@ export function createApp(config) {
       const user = requireUser(req);
       return { code: rounds.create(user, (await body(req)).quizId).code };
     }],
+    ['POST', /^\/api\/trials$/, async (req) => {
+      const user = requireUser(req);
+      return { code: rounds.tryOut(user, (await body(req)).quizId).code };
+    }],
     ['POST', /^\/api\/rounds\/([\w-]+)\/restart$/, (req, res, id) => (rounds.restart(id, requireUser(req)), {})],
     ['DELETE', /^\/api\/rounds\/([\w-]+)$/, (req, res, id) => (rounds.remove(id, requireUser(req)), {})],
     ['GET', /^\/api\/rounds\/([\w-]+)\/invite$/, async (req, res, id) => {
@@ -363,8 +371,8 @@ export function createApp(config) {
 
     ['GET', /^\/api\/join\/([^/]+)$/, (req, res, code) => {
       const round = findRound(req, code);
-      const player = rounds.playerByToken(round, playerCookie(req, round));
-      if (player && !player.device) {
+      const player = playerOf(req, round);
+      if (player && !player.device && !round.trial) {
         const known = deviceOf(req) ?? newDevice();
         rounds.remember(round, player, known.id);
         rememberPlayer(req, res, player.name, known);
@@ -374,7 +382,7 @@ export function createApp(config) {
     ['POST', /^\/api\/join\/([^/]+)$/, async (req, res, code) => {
       const round = findRound(req, code);
       const { name } = await body(req);
-      if (!rounds.playerByToken(round, playerCookie(req, round))) {
+      if (!playerOf(req, round)) {
         const known = deviceOf(req) ?? newDevice();
         const joined = rounds.join(round, name, known.id);
         setCookie(req, res, `p_${round.id}`, joined.token, config.loginDays);
@@ -470,7 +478,7 @@ export function createApp(config) {
         if (currentUser(req) !== round.owner) return deny('403 Forbidden');
         viewer = { role: 'gm', playerId: null };
       } else {
-        const player = rounds.playerByToken(round, playerCookie(req, round));
+        const player = playerOf(req, round);
         if (!player) return deny('403 Forbidden');
         viewer = { role: 'player', playerId: player.id };
       }

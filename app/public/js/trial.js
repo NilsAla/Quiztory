@@ -1,0 +1,58 @@
+// Probelauf: Der Quizmaster spielt sein Quiz allein durch, in derselben Ansicht wie die Spieler.
+// Unten kommt eine Leiste dazu, mit der er sich selbst leitet.
+import { api, busy, formatNumber, h } from './common.js';
+import { icon } from './icons.js';
+import { unlock } from './sound.js';
+
+let looked = -1; // mündliche Frage, bei der er seine Antwort schon mit der Lösung vergleicht
+
+export const startTrial = async (quizId) => {
+  const { code } = await api('POST', '/api/trials', { quizId });
+  location.href = `/probelauf/${code}`;
+};
+
+export function trialBar(s, room) {
+  const g = s.game;
+  const q = g.question;
+  const lead = (type, data = {}) => room.send(type, { ...data, as: 'gm' });
+  const button = (id, label, onclick, primary = true) => h('button.btn', { type: 'button', id, class: primary ? 'primary' : '', onclick }, label);
+  const bar = (...nodes) => h('div.trial-bar', nodes);
+
+  if (g.phase === 'intro') return bar(button('open', 'Frage zeigen', () => { looked = -1; lead('open', { index: g.index }); }));
+  if (g.phase === 'reveal') return bar(button('next', g.index + 1 === g.total ? 'Zum Ergebnis' : 'Nächste Frage', () => lead('next', { index: g.index })));
+
+  const own = g.answers?.find((a) => a.playerId === s.me);
+  if (g.phase === 'judging' && !own) return bar(button('close', 'Auflösen', () => lead('close')));
+
+  // Getippte und mündliche Antworten bewertet sonst der Quizmaster, hier also er selbst.
+  const spoken = q.kind === 'spoken' && (q.input === 'buzzer' ? g.buzz : g.turn);
+  if (spoken && looked !== g.index) {
+    return bar(button('look', 'Lösung ansehen', () => { looked = g.index; room.redraw(); }));
+  }
+  if (spoken || g.phase === 'judging' || g.buzz?.answer != null || g.turn?.answer != null) {
+    const judge = (correct) => () => {
+      lead('judge', { playerId: s.me, correct });
+      if (g.phase === 'judging') lead('close');
+    };
+    return bar(
+      h('p.status', 'Lösung: ', h('strong', String(s.trial.solution)), '. Lagst du richtig?'),
+      h('div.judge', h('button.btn.right', { type: 'button', id: 'was-right', onclick: judge(true) }, 'Richtig'), h('button.btn.wrong', { type: 'button', id: 'was-wrong', onclick: judge(false) }, 'Falsch')));
+  }
+  if (g.buzz) return null; // gerade läuft die Antwortzeit
+
+  const { song } = g;
+  const done = q.input === 'all' && g.answers.length > 0;
+  return bar(
+    song && h('button.btn.primary', {
+      type: 'button', id: 'play', disabled: song.playing,
+      onclick: () => { unlock(); if (!song.everywhere) lead('speaker', { everywhere: true }); lead('play'); },
+    }, icon('music'), song.playing ? 'Song läuft …' : !song.count ? 'Song spielen' : song.next.from ? 'Weiter spielen' : 'Von vorne spielen'),
+    button('close', 'Auflösen', () => lead('close'), done));
+}
+
+export const trialResult = (s) => h('section.card.notice',
+  h('h1', 'Probelauf geschafft!'),
+  h('p', 'Du hast ', h('strong', formatNumber(s.leaderboard[0].score)), ' Punkte geholt. Gespeichert wird davon nichts.'),
+  h('div.actions',
+    h('button.btn.primary', { type: 'button', onclick: busy(() => startTrial(s.trial.quizId)) }, icon('restart'), 'Noch mal'),
+    h('a.btn', { href: '/quizze' }, 'Zu deinen Quizzen')));

@@ -593,3 +593,18 @@ p.answers-title { margin: 0; }
 .preview .solution.covered { background: var(--surface); }
 .blurred { display: inline-block; filter: blur(7px); user-select: none; -webkit-user-select: none; }
 .peek { display: inline-flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: 600; }
+
+/* Probelauf: Leiste unter der Spieleransicht */
+.trial-bar { position: sticky; z-index: 4; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-top: 18px; padding: 14px 0 calc(16px + env(safe-area-inset-bottom)); border-top: 2px solid var(--line); background: var(--bg); }
+.trial-bar > .btn { flex: 1 1 200px; max-width: 420px; }
+.trial-bar .status { width: 100%; text-align: center; overflow-wrap: anywhere; }
+.trial-bar .judge { width: 100%; max-width: 520px; }
+.trial-bar .judge .btn { flex: 1; min-height: 56px; }
+.trial-bar .btn:not(.primary, .right, .wrong) { background: var(--surface); box-shadow: 0 3px 0 var(--edge); }
+@media (max-width: 760px) {
+  .play-area:has(+ .trial-bar) .buzz-slot { padding: 4px 0 8px; }
+  .play-area:has(+ .trial-bar) .buzzer { width: 132px; font-size: 1.3rem; }
+  .compact.with-picture:has(+ .trial-bar) { gap: 8px; }
+  .compact.with-picture:has(+ .trial-bar) .buzzer { width: 96px; font-size: 1.1rem; }
+  .compact.with-picture:has(+ .trial-bar) .picture { --max: 17dvh; }
+}

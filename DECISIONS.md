@@ -358,3 +358,13 @@ Umsetzung, noch nicht einzeln bestätigt:
 - Bilder werden für ihn dann genauso langsam aufgedeckt wie für alle.
 - Antworten der anderen bleiben ebenfalls verdeckt.
 - Reihum: verdeckt bis zur ersten Antwort. Mündlich deckt er selbst auf.
+
+## D061 – Probelauf (23.12.2026)
+Quizmaster können ein Quiz über das Menü allein durchspielen, ohne Code
+und ohne Mitspieler.
+
+Umsetzung, noch nicht einzeln bestätigt:
+- Gleiche Ansicht wie für Spieler, dazu eine Leiste zum Weiterklicken.
+- Getippte und mündliche Antworten bewertet man selbst.
+- Nichts wird gespeichert, auch nicht für die Gesamtrangliste.
+- Höchstens ein Probelauf je Account, ein neuer beendet den alten.

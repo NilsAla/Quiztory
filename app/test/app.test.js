@@ -886,3 +886,63 @@ test('KI-Einstellungen: jeder Gamemaster hat eigenen Schlüssel und eigenes Mode
   await nils.req('DELETE', '/api/ai');
   assert.equal((await get(nils)).ready, false);
 });
+
+test('Probelauf: allein durchspielen, nur für den eigenen Account, nichts bleibt übrig', async (t) => {
+  const ctx = await setup(t);
+  const nils = browser(ctx); const eva = browser(ctx);
+  for (const [b, name] of [[nils, 'nils'], [eva, 'eva']]) await b.req('POST', '/api/login', { name, password: secret(name) });
+  const spoken = { content: { kind: 'spoken', text: 'Hauptstadt?', solution: 'Paris' }, settings: { input: 'buzzer', points: 50 } };
+  const open = { content: { kind: 'open', text: 'Farbe?', solution: 'Blau' }, settings: { input: 'all', points: 30 } };
+  const made = await nils.req('POST', '/api/quizzes', { title: 'Probe', mode: 'quiz', content: { questions: [question('all'), question('turns'), spoken, open] } });
+  assert.equal(made.status, 200);
+  const quizId = made.body.id;
+  assert.equal((await browser(ctx).req('POST', '/api/trials', { quizId })).status, 401);
+  assert.equal((await eva.req('POST', '/api/trials', { quizId })).status, 404); // privates Quiz
+
+  const { code } = (await nils.req('POST', '/api/trials', { quizId })).body;
+  assert.deepEqual((await nils.req('GET', '/api/rounds')).body, []);
+  assert.equal((await eva.req('GET', `/api/join/${code}`)).status, 404);
+  assert.equal((await eva.req('POST', `/api/join/${code}`, { name: 'Du' })).status, 404);
+  await assert.rejects(eva.socket(code));
+
+  const s = await nils.socket(code);
+  const lead = (type, data = {}) => s.send(type, { ...data, as: 'gm' });
+  const phase = (index, name) => s.until(() => s.state?.game?.index === index && s.state.game.phase === name);
+  await phase(0, 'intro');
+  assert.equal(s.state.game.question.text, undefined); // dieselbe Ansicht wie für Spieler
+  assert.equal(s.state.paused, false);
+  lead('open', { index: 0 }); await phase(0, 'question');
+  assert.equal(s.state.game.solution, null);
+  s.send('answer', { value: 1 }); lead('close'); await phase(0, 'reveal');
+  lead('next', { index: 0 }); await phase(1, 'intro');
+  lead('open', { index: 1 }); s.send('answer', { value: 0 }); await phase(1, 'reveal'); // falsch, niemand sonst ist dran
+  lead('next', { index: 1 }); lead('open', { index: 2 }); s.send('buzz');
+  await s.until(() => s.state.game.buzz);
+  assert.equal(s.state.trial.solution, 'Paris');
+  lead('judge', { playerId: s.state.me, correct: true }); await phase(2, 'reveal');
+  lead('next', { index: 2 }); lead('open', { index: 3 }); s.send('answer', { value: 'blau' });
+  lead('close'); await phase(3, 'judging');
+  lead('judge', { playerId: s.state.me, correct: true }); lead('close'); await phase(3, 'reveal');
+  lead('next', { index: 3 });
+  await s.until(() => s.state.status === 'finished');
+  assert.equal(s.state.leaderboard[0].score, 180);
+  assert.deepEqual(s.errors, []);
+
+  // Nichts gespeichert, und ein neuer Probelauf ersetzt den alten
+  const files = (dir) => (fs.existsSync(path.join(ctx.dataDir, dir)) ? fs.readdirSync(path.join(ctx.dataDir, dir)) : []);
+  assert.deepEqual([files('rounds'), files('results')], [[], []]);
+  const again = (await nils.req('POST', '/api/trials', { quizId })).body.code;
+  await s.until(() => s.gone === 'deleted');
+  assert.equal((await nils.req('GET', `/api/join/${code}`)).status, 404);
+  assert.equal((await nils.req('GET', `/api/join/${again}`)).body.joined, true);
+
+  // In echten Runden darf ein Spieler sich nicht zum Quizmaster machen
+  const round = (await nils.req('POST', '/api/rounds', { quizId })).body.code;
+  await eva.req('POST', `/api/join/${round}`, { name: 'Eva' });
+  const gm = await nils.socket(round, true); const player = await eva.socket(round);
+  gm.send('start'); await player.until(() => player.state?.status === 'running');
+  assert.equal(player.state.trial, undefined);
+  player.send('open', { index: 0, as: 'gm' });
+  await player.until(() => player.errors.length === 1);
+  assert.equal(player.state.game.phase, 'intro');
+});

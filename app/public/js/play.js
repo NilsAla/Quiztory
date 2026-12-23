@@ -5,6 +5,7 @@ import { notes, picked, pill } from './pills.js';
 import { countdown, leaderboard, live } from './live.js';
 import { follow, soundReady, unlock } from './sound.js';
 import { icon } from './icons.js';
+import { trialBar, trialResult } from './trial.js';
 import { ask, header, notice, progress, themeButton } from './ui.js';
 
 const app = document.getElementById('app');
@@ -15,6 +16,7 @@ addEventListener('click', (e) => { if (showAll && !e.target.closest('.score-box'
 const drafts = {}; // Frage-Nummer -> angefangener Text
 
 const nameOf = (s, id) => (id === s.me ? 'Du' : s.players.find((p) => p.id === id)?.name ?? '?');
+const verdict = (s) => (s.trial ? '' : '. Der Quizmaster entscheidet.');
 const show = (q, value) => (q.kind === 'options' ? `${LETTERS[value]}: ${q.options[value]}` : `„${value}“`);
 
 /** Eigener Knopf für die Rangliste. Bleibt offen, bis man daneben tippt, und zählt live mit. */
@@ -53,13 +55,13 @@ function statusLine(s) {
     if (tried) return h('p.status.bad', q.penalty ? `Leider falsch, −${q.points}` : 'Leider falsch');
     return h('p.status', 'Aufgelöst');
   }
-  if (g.phase === 'judging') return h('p.status', 'Der Quizmaster bewertet die Antworten');
+  if (g.phase === 'judging') return h('p.status', s.trial ? 'Vergleich deine Antwort mit der Lösung' : 'Der Quizmaster bewertet die Antworten');
   if (q.input === 'all') {
     if (!g.answers.length) return h('p.status', q.kind === 'estimate' ? 'Was schätzt du?' : 'Was meinst du?');
     return h('p.status.good', q.editable ? 'Abgegeben. Du kannst noch ändern.' : 'Abgegeben');
   }
   if (q.input === 'buzzer') {
-    if (g.buzz?.answer != null) return h('p.status', `${nameOf(s, g.buzz.playerId)}: ${show(q, g.buzz.answer)}. Der Quizmaster entscheidet.`);
+    if (g.buzz?.answer != null) return h('p.status', `${nameOf(s, g.buzz.playerId)}: ${show(q, g.buzz.answer)}${verdict(s)}`);
     if (g.buzz && q.kind === 'spoken') return h('p.status', { class: g.buzz.playerId === s.me ? 'good' : '' }, g.buzz.playerId === s.me ? 'Du bist dran! Sag deine Antwort.' : `${nameOf(s, g.buzz.playerId)} antwortet`);
     if (g.buzz) return h('p.status', { class: g.buzz.playerId === s.me ? 'good' : '' }, g.buzz.playerId === s.me ? 'Du bist dran, schnell!' : `${nameOf(s, g.buzz.playerId)} hat gebuzzert`);
     if (mine) return h('p.status', 'Du hattest deinen Versuch');
@@ -67,7 +69,7 @@ function statusLine(s) {
     if (g.song?.playing) return h('p.status', 'Hör gut hin!');
     return h('p.status', g.attempts.length ? 'Der Buzzer ist wieder frei!' : 'Wer weiß es?');
   }
-  if (g.turn?.answer != null) return h('p.status', `${nameOf(s, g.turn.playerId)}: ${show(q, g.turn.answer)}. Der Quizmaster entscheidet.`);
+  if (g.turn?.answer != null) return h('p.status', `${nameOf(s, g.turn.playerId)}: ${show(q, g.turn.answer)}${verdict(s)}`);
   return g.turn?.playerId === s.me ? h('p.status.good', q.kind === 'spoken' ? 'Du bist dran! Sag deine Antwort.' : 'Du bist dran!') : h('p.status', `${nameOf(s, g.turn?.playerId)} ist dran`);
 }
 
@@ -150,6 +152,10 @@ function draw(s) {
         h('button.btn.small', { onclick: async () => { if (await ask('Runde verlassen?', { yes: 'Verlassen' })) room.send('leave'); } }, 'Verlassen')));
     return;
   }
+  if (s.status === 'finished' && s.trial) {
+    mount(app, header({ home: '/quizze' }), trialResult(s));
+    return;
+  }
   if (s.status === 'finished') {
     mount(app, header(), h('section.card.result', leaderboard(s.leaderboard, s.me),
       s.players.length > 1 && h('div.actions', h('a.btn', { href: '/rangliste' }, icon('trophy'), 'Gesamtrangliste'))));
@@ -163,7 +169,7 @@ function draw(s) {
       h('div.where', h('span', 'Frage '), h('strong', `${g.index + 1} von ${g.total}`)),
       themeButton(),
       h('div.my-score', h('span', 'Deine Punkte '), h('strong', formatNumber(s.players.find((p) => p.id === s.me).score))),
-      ranking(s),
+      s.trial ? h('a.btn.rank-button', { id: 'quit', href: '/quizze' }, 'Beenden') : ranking(s),
       progress(g.index, g.total)),
     s.paused && h('p.paused', { role: 'status' }, 'Pause: Der Quizmaster ist gerade weg'),
     g.phase === 'intro'
@@ -180,7 +186,8 @@ function draw(s) {
           answerArea(s),
           // Eigene getippte Antwort steht vor dem Auflösen schon im Feld bzw. darüber.
           (g.phase === 'reveal' || g.question.input !== 'all') && notes(s)),
-        buzzerButton(s)));
+        buzzerButton(s)),
+    s.trial && trialBar(s, room));
 }
 
 function joinForm(info) {
@@ -198,7 +205,8 @@ function joinForm(info) {
 const message = (title) => mount(app, header({ home: '/' }), notice(title, null, '/', 'Zur Startseite'));
 
 function start() {
-  room = live({ code, draw, onState: (s) => follow(code, s, { onChange: () => room.redraw() }), gone: (reason) => message(reason === 'deleted' ? 'Diese Runde wurde beendet' : 'Du bist nicht mehr in dieser Runde') });
+  const trial = location.pathname.startsWith('/probelauf/');
+  room = live({ code, draw, onState: (s) => follow(code, s, { onChange: () => room.redraw() }), gone: (reason) => message(trial ? 'Dieser Probelauf ist vorbei' : reason === 'deleted' ? 'Diese Runde wurde beendet' : 'Du bist nicht mehr in dieser Runde') });
 }
 
 try {
