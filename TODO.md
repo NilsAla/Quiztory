@@ -54,7 +54,7 @@ Offene Punkte sind keine automatisch beschlossenen Anforderungen.
 - [x] Logo in Kopfzeile, Startseite und Browser-Tab (D056)
 - [x] Schrift Fredoka (D057)
 - [x] Zwei-Faktor-Anmeldung für Admins (D059)
-- [ ] KI-Bild einmal mit echtem Gemini-Schlüssel testen
+- [x] KI-Bild einmal mit echtem Gemini-Schlüssel testen
 - [ ] KI-Quizze mit echtem Gemini-Schlüssel ausprobieren
 - [ ] [Vorschlag] Mehr als 4 Spieler testen
 

@@ -78,6 +78,16 @@ export function dialog(title, content) {
   });
 }
 
+/** Bild bildschirmfüllend zeigen. Ein Klick irgendwohin oder Esc schließt es. */
+export function showImage(src, alt) {
+  const el = h('dialog.lightbox', { 'aria-label': alt, onclick: () => el.close() },
+    h('img', { src, alt }),
+    h('button.btn.lightbox-close', { type: 'button', 'aria-label': 'Schließen' }, icon('close')));
+  el.addEventListener('close', () => el.remove());
+  document.body.append(el);
+  el.showModal();
+}
+
 /** Auswahl zum Antippen statt Klappliste. options: [Wert, Text, Symbolname oder Element]; value ist bei multiple eine Liste. */
 export function chips({ id, label, options, value, onchange, multiple = false }) {
   const on = (v) => (multiple ? value.includes(v) : v === value);

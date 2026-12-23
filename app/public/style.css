@@ -150,6 +150,11 @@ button:disabled, .btn:disabled { cursor: not-allowed; opacity: .45; }
 .ask[open] { display: grid; gap: 14px; animation: rise .16s ease-out; }
 .ask::backdrop { background: rgb(5 18 21 / 55%); }
 .ask .actions { justify-content: flex-end; margin-top: 6px; }
+.lightbox { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 12px; border: 0; background: none; cursor: zoom-out; }
+.lightbox[open] { display: grid; place-items: center; animation: rise .16s ease-out; }
+.lightbox::backdrop { background: rgb(5 18 21 / 92%); }
+.lightbox img { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); border-radius: 12px; }
+.lightbox-close { position: absolute; top: calc(16px + env(safe-area-inset-top)); right: 16px; width: 48px; padding: 0; }
 
 /* Auswahl zum Antippen */
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -301,7 +306,9 @@ p.answers-title { margin: 0; }
 .picture-settings { display: grid; gap: 18px; }
 .thumb-box { display: grid; gap: 8px; }
 .thumb-box .actions { gap: 4px; }
-.thumb { width: 100%; max-height: 260px; object-fit: contain; border-radius: 14px; }
+.thumb { display: block; max-width: 100%; max-height: 260px; border-radius: 14px; }
+.thumb-button { position: relative; justify-self: center; padding: 0; border: 0; border-radius: 14px; background: none; cursor: zoom-in; }
+.thumb-zoom { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: rgb(5 18 21 / 70%); color: #fff; }
 .editor-bar { position: sticky; z-index: 5; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 12px 0 calc(16px + env(safe-area-inset-bottom)); background: var(--bg); }
 .save-state { color: var(--muted); font-size: .92rem; }
 .editor-bar .primary { min-width: 160px; margin-left: auto; }

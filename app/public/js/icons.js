@@ -9,6 +9,7 @@ const PATHS = {
   back: 'M15 5l-7 7 7 7',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   close: 'M6 6l12 12M18 6L6 18',
+  zoom: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
   plus: 'M12 5v14M5 12h14',
   check: 'M5 13l4 4L19 7',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',

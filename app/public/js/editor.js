@@ -1,6 +1,6 @@
 import { api, busy, formatNumber, h, INPUT_NAMES, LETTERS, mount, toast } from './common.js';
 import { icon } from './icons.js';
-import { ask, chips, header, menu, notice, slider, toggle } from './ui.js';
+import { ask, chips, header, menu, notice, showImage, slider, toggle } from './ui.js';
 import { credit } from './picture.js';
 import { uploadImage, uploadSong } from './upload.js';
 
@@ -276,6 +276,7 @@ function songPart(q, k) {
 function picturePart(q, k) {
   const { content: c, settings: s } = q;
   const painting = paintId === q.id;
+  const src = `/api/images/${c.image?.id}`;
   if (!c.image) {
     return h('div.picture-empty',
       dropZone(q, k, { label: isSong(q) ? 'Bild dazu (muss nicht sein)' : 'Bild oder Song dazu (muss nicht sein)' }),
@@ -283,7 +284,9 @@ function picturePart(q, k) {
   }
   return [painting && paintBox(q, k), h('div.box.picture-edit', { class: popping === 'media' ? 'pop' : '' },
     h('div.thumb-box',
-      h('img.thumb', { src: `/api/images/${c.image.id}`, alt: 'Bild zur Frage' }),
+      h('button.thumb-button', { type: 'button', id: `${k}-zoom`, 'aria-label': 'Bild groß ansehen', title: 'Groß ansehen', onclick: () => showImage(src, 'Bild zur Frage') },
+        h('img.thumb', { src, alt: '' }),
+        h('span.thumb-zoom', icon('zoom'))),
       credit(c.image.credit),
       h('div.actions',
         uploads.has(q.id) ? h('p.muted', { id: `${k}-drop-text` }, uploads.get(q.id)) : [dropZone(q, k, { label: 'Ersetzen', compact: true }), !painting && paintButton(q, k, 'Mit KI')],
